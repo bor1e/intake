@@ -1,3 +1,4 @@
 .DS_Store
 node_modules/
 intake.html
+!example/intake.html

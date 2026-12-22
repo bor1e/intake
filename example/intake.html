@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Intake</title>
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f7f9,#12151b);--card:light-dark(#fff,#1b1f27);--soft:light-dark(#eef1f5,#262b35);
+  --ink:light-dark(#141923,#e8ebf0);--dim:light-dark(#5b6475,#9aa3b2);--line:light-dark(#dde2ea,#323844);
+  --pri:light-dark(#1d4ed8,#8fb0ff);--on-pri:light-dark(#fff,#10141c);--ok:light-dark(#0f6f43,#6fd3a0);--bad:light-dark(#a3231d,#ff9b93)}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+a{color:var(--pri)}
+main{max-width:860px;margin:0 auto;padding:28px 18px 110px}
+h1{font-size:24px;letter-spacing:-.02em;margin:0 0 14px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px}
+.tabs button{border:0;background:none;border-radius:8px;padding:6px 11px;color:var(--dim)}
+.tabs button:hover{background:var(--soft)}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.filter{display:flex;gap:8px;margin-bottom:14px}
+.filter input{flex:1;min-width:0}
+.filter input,.filter select,textarea{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:7px 10px}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+summary{list-style:none;cursor:pointer;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:start}
+summary::-webkit-details-marker{display:none}
+summary b{font-weight:600;overflow-wrap:anywhere}
+summary small,.dim{color:var(--dim);font-size:13px}
+summary small{grid-column:1}
+.badge{grid-row:1/3;grid-column:2;font-size:13px;font-weight:600;border-radius:99px;padding:2px 10px;background:var(--soft);white-space:nowrap}
+.badge.set{background:var(--pri);color:var(--on-pri)}
+.body{padding:2px 16px 16px;border-top:1px solid var(--line)}
+.desc{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;max-width:72ch}
+.pic{display:block;max-width:100%;max-height:560px;margin:12px 0;border-radius:8px}
+fieldset{border:0;padding:0;margin:14px 0}
+legend{font-weight:600;padding:0;margin-bottom:6px}
+.opt{display:flex;gap:10px;align-items:baseline;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px;cursor:pointer}
+.opt:has(:checked){border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.opt em{font-style:normal;color:var(--ok);font-size:13px;font-weight:600}
+textarea{display:block;width:100%;min-height:64px;resize:vertical;margin:4px 0 12px}
+.need{border-color:var(--bad)!important}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts button,.bar button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 15px;font-weight:550}
+.acts button:hover,.bar button:hover{border-color:var(--ink)}
+.acts button[aria-pressed=true],.bar .go{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
+.hint{color:var(--bad);font-size:13px;min-height:20px;margin:6px 0 0}
+.empty{text-align:center;color:var(--dim);padding:48px 0}
+.bar{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:10px 18px;display:flex;gap:10px;justify-content:center;align-items:center}
+.bar[hidden]{display:none}
+dialog{width:min(640px,92vw);border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
+</style></head><body>
+<main>
+  <h1 id="title"></h1>
+  <div class="tabs" id="tabs"></div>
+  <div class="filter"><input type="search" id="q"><select id="plat"></select></div>
+  <div id="list"></div>
+</main>
+<div class="bar" id="bar" hidden><span id="count" role="status"></span><button id="discard"></button><button class="go" id="copy"></button></div>
+<dialog id="dlg"><p id="dlgText"></p><textarea readonly id="out"></textarea><form method="dialog"><button>OK</button></form></dialog>
+<script type="application/json" id="data">{"project":"Siddur (Beispiel)","repos":{"web":"beispiel/siddur-web","core":"beispiel/siddur-core","ios":"beispiel/siddur-ios","android":"beispiel/siddur-android"},"items":[{"id":"HUB-01","type":"text","status":"done","title":"Tippfehler in der Einleitung zum Morgengebet","desc":"„Morgengbet“ muss „Morgengebet“ heißen.","platforms":["core"],"spec":"FS-01.1","source":"E-Mail 12.12.","created":"2026-12-12","decided":"2026-12-13"},{"id":"HUB-02","type":"request","status":"rejected","title":"Feedback-Formular in der App","desc":"Ein Formular für Fehler und Wünsche in den Einstellungen.","platforms":["ios","android"],"source":"Chat 14.12.","created":"2026-12-14","note":"Store-Bewertungen und das Web-Formular reichen aus.","decided":"2026-12-15"},{"id":"HUB-03","type":"request","status":"later","title":"Audio zu einzelnen Gebeten","desc":"Gebete zum Mithören anbieten.","platforms":["web","ios","android"],"source":"Chat 14.12.","created":"2026-12-14","decided":"2026-12-15"},{"id":"HUB-04","type":"bug","status":"testable","title":"Suche findet hebräische Wörter mit Niqqud nicht","desc":"Die Suche nach „שָׁלוֹם“ liefert keinen Treffer, „שלום“ schon.","platforms":["ios","android"],"spec":"FS-02.3","source":"beispiel/siddur-android#22","created":"2026-12-16","decided":"2026-12-17"},{"id":"HUB-05","type":"request","status":"new","title":"Gebetszeiten-Widget nach Sonnenuntergang","desc":"Nach Sonnenuntergang zeigt das Widget weiter die Zeiten des Morgens.","platforms":["ios","android"],"source":"testflight:demo-0005","created":"2026-12-19","question":"Was soll das Widget nach Sonnenuntergang zeigen?","options":["Die Zeiten von morgen, als „morgen“ gekennzeichnet","Nur die Zeiten, die heute noch kommen","Alles stehen lassen, vergangene Zeiten ausgrauen"],"proposal":0,"reason":"Das Widget ist nie leer, und vergangene Zeiten braucht niemand mehr."},{"id":"HUB-06","type":"text","status":"new","title":"Überschrift fehlt in der Umschrift","desc":"In der Umschrift steht der Abschnitt ohne Überschrift, auf Hebräisch und Deutsch ist sie da.","platforms":["core"],"source":"beispiel/siddur-core#41","created":"2026-12-20"},{"id":"HUB-07","type":"bug","status":"new","title":"Kleines Widget schneidet lange Namen ab","desc":"Im kleinen Widget stehen Name und Uhrzeit in einer Zeile. Aus „Mincha Gedola (frühestens)“ wird „Mincha G…“.","platforms":["ios"],"spec":"FS-03.2","source":"testflight:demo-0007","created":"2026-12-21","question":"Wie bekommt der Name im kleinen Widget genug Platz?","options":["Name über zwei Zeilen, Uhrzeit darunter","Eine Zeile behalten und die Schrift verkleinern"],"proposal":0,"reason":"Verkleinerte Schrift wird bei den längsten Namen unlesbar.","svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3NjAiIGhlaWdodD0iMzMwIiB2aWV3Qm94PSIwIDAgNzYwIDMzMCIgZm9udC1mYW1pbHk9InN5c3RlbS11aSwgc2Fucy1zZXJpZiI+CiAgPHJlY3Qgd2lkdGg9Ijc2MCIgaGVpZ2h0PSIzMzAiIHJ4PSIxMiIgZmlsbD0iI2Y2ZjhmYSIgc3Ryb2tlPSIjZDBkN2RlIi8+CiAgPGcgZm9udC1zaXplPSIxNCIgZm9udC13ZWlnaHQ9IjcwMCI+PHRleHQgeD0iNDAiIHk9IjQwIiBmaWxsPSIjYTMyMzFkIj5Jc3Q8L3RleHQ+PHRleHQgeD0iNDEwIiB5PSI0MCIgZmlsbD0iIzBmNmY0MyI+U29sbCAoZXJzdGUgT3B0aW9uKTwvdGV4dD48L2c+CiAgPGcgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjYzhkMGRjIj48cmVjdCB4PSI0MCIgeT0iNTgiIHdpZHRoPSIxOTAiIGhlaWdodD0iMTkwIiByeD0iMjYiLz48cmVjdCB4PSI0MTAiIHk9IjU4IiB3aWR0aD0iMTkwIiBoZWlnaHQ9IjE5MCIgcng9IjI2Ii8+PC9nPgogIDxnIGZvbnQtc2l6ZT0iMTciIGZvbnQtd2VpZ2h0PSI2NTAiIGZpbGw9IiMxNDE5MjMiPgogICAgPHRleHQgeD0iNTgiIHk9IjEwNCI+TWluY2hhIEfigKY8L3RleHQ+PHRleHQgeD0iNDI4IiB5PSI5OCI+TWluY2hhIEdlZG9sYTwvdGV4dD48dGV4dCB4PSI0MjgiIHk9IjEyMCI+KGZyw7xoZXN0ZW5zKTwvdGV4dD4KICA8L2c+CiAgPGcgZm9udC1zaXplPSIxNCIgZmlsbD0iIzViNjQ3NSI+PHRleHQgeD0iMTc4IiB5PSIxMDQiPjEyOjI1PC90ZXh0Pjx0ZXh0IHg9IjQyOCIgeT0iMTQ2Ij4xMjoyNTwvdGV4dD48L2c+CiAgPHJlY3QgeD0iNTAiIHk9IjgyIiB3aWR0aD0iMTcwIiBoZWlnaHQ9IjM0IiByeD0iOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYTMyMzFkIiBzdHJva2Utd2lkdGg9IjIiLz4KICA8cmVjdCB4PSI0MjAiIHk9Ijc2IiB3aWR0aD0iMTcwIiBoZWlnaHQ9IjgwIiByeD0iOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGY2ZjQzIiBzdHJva2Utd2lkdGg9IjIiLz4KICA8ZyBmb250LXNpemU9IjE0IiBmaWxsPSIjM2M0NDU0Ij48dGV4dCB4PSI0MCIgeT0iMjgwIj5OYW1lIHVuZCBVaHJ6ZWl0IHRlaWxlbiBzaWNoIGVpbmUgWmVpbGUsPC90ZXh0Pjx0ZXh0IHg9IjQwIiB5PSIzMDAiPmxhbmdlIE5hbWVuIHdlcmRlbiBhYmdlc2Nobml0dGVuLjwvdGV4dD4KICAgIDx0ZXh0IHg9IjQxMCIgeT0iMjgwIj5EZXIgTmFtZSBiZWtvbW10IHp3ZWkgWmVpbGVuLDwvdGV4dD48dGV4dCB4PSI0MTAiIHk9IjMwMCI+ZGllIFVocnplaXQgc3RlaHQgZGFydW50ZXIuPC90ZXh0PjwvZz4KPC9zdmc+Cg=="},{"id":"HUB-08","type":"rule","status":"new","title":"Hebräisch, Deutsch und Umschrift sind überall gleichwertig","desc":"Aus HUB-04 (Suche findet Niqqud nicht) und HUB-06 (Überschrift fehlt in der Umschrift).\n\nGegeben: ein Inhalt liegt in drei Spuren vor.\nWenn: er angezeigt oder gesucht wird.\nDann: verhalten sich alle drei Spuren gleich, und keine hat weniger Inhalt.\n\nNoch nicht geprüft: Web.","platforms":["web","core","ios","android"],"source":"Regel aus HUB-04, HUB-06","created":"2026-12-21","question":"Wie weit gilt die Regel?","options":["Für alle Gebetstexte und die Suche","Nur für Gebetstexte"],"proposal":0,"reason":"Einer der beiden Fälle betrifft die Suche."}]}</script>
+<script>
+'use strict';
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const t = {
+  tabs: { undecided: 'Offen', test: 'Zu testen', planned: 'Geplant', later: 'Später', closed: 'Erledigt' },
+  status: { new: 'Offen', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
+  act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
+  type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
+  search: 'Suchen', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
+  none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
+  count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
+  manual: 'Diesen Text in den Agent-Chat kopieren:', discard: 'Verwerfen', sure: 'Alle Entscheidungen auf dieser Seite verwerfen?',
+  lead: 'Diese Entscheidungen mit `intake apply` übernehmen, dann dem ausgegebenen Brief folgen.'
+};
+const TABS = { undecided: ['new'], test: ['testable'], planned: ['now', 'next'], later: ['later'], closed: ['done', 'rejected'] };
+// action -> resulting status; refine and rework only make sense with a note
+const RESULT = { now: 'now', next: 'next', later: 'later', rejected: 'rejected', refine: 'new', done: 'done', rework: 'now' };
+const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', 'refine'];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const byId = Object.fromEntries(DATA.items.map(i => [i.id, i]));
+
+// Drafts survive a reload, but not a change of the item they were made for.
+const KEY = 'intake:' + DATA.project;
+const fingerprint = it => JSON.stringify({ ...it, svg: undefined });
+let drafts = {};
+function restore() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* storage blocked in some previews */ }
+  for (const id in saved) if (byId[id] && saved[id].base === fingerprint(byId[id])) drafts[id] ??= saved[id];
+  if (Object.keys(drafts).length) { openFirst(); render(); }
+}
+// Chromium can report an empty store on file:// pages that read it before or during "load".
+addEventListener('load', () => setTimeout(restore, 100));
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(drafts)); } catch { /* same */ } };
+const view = it => drafts[it.id] || { choice: it.choice ?? it.options?.[it.proposal] ?? '', note: it.note || '' };
+const edit = (id, change) => { drafts[id] = { base: fingerprint(byId[id]), ...view(byId[id]), ...change }; persist(); };
+const decided = () => Object.entries(drafts).filter(([, d]) => d.act);
+
+let tab = TABS.undecided.some(s => DATA.items.some(i => i.status === s)) ? 'undecided' : 'test';
+let openId = null;
+
+function visible() {
+  const q = $('q').value.trim().toLowerCase(), p = $('plat').value;
+  const num = it => Number(it.id.split('-')[1]);
+  return DATA.items
+    .filter(it => TABS[tab].includes(it.status) && (!p || it.platforms.includes(p)) &&
+      (!q || `${it.id} ${it.spec} ${it.title} ${it.desc} ${it.source}`.toLowerCase().includes(q)))
+    .sort((a, b) => TABS[tab].indexOf(a.status) - TABS[tab].indexOf(b.status) || b.created.localeCompare(a.created) || num(b) - num(a));
+}
+
+function sourceHtml(s) {
+  const gh = s.match(/^([\w.-]+\/[\w.-]+)#(\d+)$/);
+  const url = gh ? `https://github.com/${gh[1]}/issues/${gh[2]}` : /^https?:\/\/\S+$/.test(s) ? s : '';
+  return url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s);
+}
+
+function card(it) {
+  const d = view(it);
+  const radio = (value, label, rec) => `<label class="opt"><input type="radio" name="o-${esc(it.id)}" value="${esc(value)}"${d.choice === value ? ' checked' : ''}>
+    <span dir="auto">${esc(label)}${rec ? ` <em>${t.rec}</em>` : ''}</span></label>`;
+  return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
+    <summary><b dir="auto">${esc(it.title)}</b>
+      <small>${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', '))} · ${esc(it.created)}${it.spec ? ' · ' + esc(it.spec) : ''}</small>
+      <span class="badge${d.act ? ' set' : ''}">${d.act ? '→ ' + t.act[d.act] : it.status === 'new' && it.note ? t.act.refine : t.status[it.status]}</span></summary>
+    <div class="body"><p class="desc" dir="auto">${esc(it.desc)}</p>
+      ${it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : ''}
+      ${it.options ? `<fieldset><legend dir="auto">${esc(it.question)}</legend>
+        ${it.options.map((o, i) => radio(o, o, i === it.proposal)).join('')}${radio('', t.other)}
+        ${it.reason ? `<div class="dim" dir="auto">${t.rec}: ${esc(it.reason)}</div>` : ''}</fieldset>` : ''}
+      <label>${t.note}<textarea dir="auto">${esc(d.note)}</textarea></label>
+      <div class="acts">${actionsFor(it).map(a => `<button data-act="${a}" aria-pressed="${d.act === a}">${t.act[a]}</button>`).join('')}</div>
+      <p class="hint" role="alert"></p>
+      <div class="dim">${sourceHtml(it.source)}</div></div></details>`;
+}
+
+function render() {
+  $('tabs').innerHTML = Object.keys(TABS).map(k =>
+    `<button data-tab="${k}" aria-pressed="${k === tab}">${t.tabs[k]} ${DATA.items.filter(i => TABS[k].includes(i.status)).length}</button>`).join('');
+  $('list').innerHTML = visible().map(card).join('') || `<p class="empty">${t.none}</p>`;
+  const n = decided().length;
+  $('bar').hidden = !n;
+  $('count').textContent = t.count(n);
+}
+
+function openFirst() { openId = visible().find(i => !view(i).act)?.id ?? null; }
+
+function decide(it, act, cardEl) {
+  const d = view(it);
+  const problem = d.act === act ? '' // second click takes the decision back
+    : ['refine', 'rework'].includes(act) && (!d.note.trim() || d.note === it.note) ? t.needNote
+    : ['now', 'next'].includes(act) && it.options && !d.choice && !d.note.trim() ? t.needHow : '';
+  cardEl.querySelector('.hint').textContent = problem;
+  cardEl.querySelector('textarea').classList.toggle('need', !!problem);
+  if (problem) return cardEl.querySelector('textarea').focus();
+  edit(it.id, { act: d.act === act ? undefined : act });
+  if (drafts[it.id].act) {
+    const list = visible(), at = list.indexOf(it);
+    openId = [...list.slice(at + 1), ...list.slice(0, at)].find(i => !view(i).act)?.id ?? null;
+  }
+  render();
+  document.querySelector(`[data-id="${openId ?? it.id}"] summary`).focus();
+}
+
+$('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openFirst(); render(); } };
+$('q').oninput = $('plat').onchange = render;
+$('list').addEventListener('toggle', e => { if (e.target.open) openId = e.target.dataset.id; else if (openId === e.target.dataset.id) openId = null; }, true);
+$('list').addEventListener('input', e => {
+  const id = e.target.closest('[data-id]').dataset.id;
+  edit(id, e.target.type === 'radio' ? { choice: e.target.value } : { note: e.target.value });
+});
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'), el = b?.closest('[data-id]');
+  if (b) decide(byId[el.dataset.id], b.dataset.act, el);
+});
+$('discard').onclick = () => { if (confirm(t.sure)) { drafts = {}; persist(); render(); } };
+$('copy').onclick = async () => {
+  // An untouched recommendation only counts as a choice once the item is actually planned.
+  const choice = (it, d) => ['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal] ? undefined : d.choice || undefined;
+  const decisions = Object.fromEntries(decided().map(([id, d]) =>
+    [id, { from: byId[id].status, status: RESULT[d.act], choice: choice(byId[id], d), note: d.note.trim() || undefined }]));
+  const text = `${t.lead}\n\n\`\`\`json\n${JSON.stringify({ project: DATA.project, decisions }, null, 2)}\n\`\`\`\n`;
+  try { await navigator.clipboard.writeText(text); $('count').textContent = t.copied; }
+  catch { $('out').value = text; $('dlg').showModal(); $('out').select(); }
+};
+
+document.title = $('title').textContent = `Intake · ${DATA.project}`;
+$('q').placeholder = $('q').ariaLabel = t.search;
+$('plat').ariaLabel = t.all;
+$('plat').innerHTML = `<option value="">${t.all}</option>` + Object.keys(DATA.repos).map(p => `<option>${esc(p)}</option>`).join('');
+$('discard').textContent = t.discard; $('copy').textContent = t.copy; $('dlgText').textContent = t.manual;
+openFirst();
+render();
+</script></body></html>

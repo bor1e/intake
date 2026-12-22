@@ -53,7 +53,7 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions back and print the brief |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
-To see the example: clone this repository, run `node intake.mjs build example` and open `example/intake.html`.
+To see the example: download this repository and open `example/intake.html` in the browser.
 
 ## One status, seven values
 

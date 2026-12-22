@@ -25,6 +25,14 @@ const request = { type: 'bug', title: 'New one', desc: 'Broken.', platforms: ['w
 
 test('the example is valid', () => assert.deepEqual(validate(example()), []));
 
+test('the committed example page is up to date', t => {
+  const p = project(t);
+  fs.cpSync(path.join(root, 'example/svg'), path.join(p.dir, 'svg'), { recursive: true });
+  assert.equal(p.run(['build']).status, 0);
+  const page = dir => fs.readFileSync(path.join(dir, 'intake.html'), 'utf8');
+  assert.ok(page(p.dir) === page(path.join(root, 'example')), 'run: node intake.mjs build example');
+});
+
 test('validate names the item and the problem', () => {
   const cases = [
     [{ status: 'open' }, /status must be/], [{ platforms: ['tv'] }, /platforms must be/], [{ platforms: [] }, /platforms must be/],
