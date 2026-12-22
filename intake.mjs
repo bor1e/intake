@@ -15,7 +15,7 @@ const USAGE = `intake — collect requests, decide if/when/how, hand over to imp
 const TYPES = ['bug', 'request', 'text', 'rule'];
 const STATUSES = ['new', 'now', 'next', 'later', 'rejected', 'testable', 'done'];
 const KEYS = ['id', 'type', 'status', 'title', 'desc', 'platforms', 'spec', 'source', 'created',
-  'question', 'options', 'proposal', 'reason', 'choice', 'note', 'decided'];
+  'question', 'options', 'proposal', 'reason', 'choice', 'note', 'decided', 'result'];
 
 const today = () => new Date().toISOString().slice(0, 10);
 const isText = v => typeof v === 'string' && v.trim() !== '';
@@ -53,6 +53,10 @@ export function validate(data) {
     if (it.spec !== undefined) check(/^FS-\d+\.\d+$/.test(it.spec), 'spec must look like FS-02.1');
     // Spec-first rule: a bug or text error may not count as built without its scenario.
     check(it.spec || it.type === 'request' || !['testable', 'done'].includes(it.status), `a ${it.type} needs its "spec" (FS-xx.y) before it is ${it.status}`);
+
+    // Nobody can accept a fix without knowing what was done and what to try.
+    check(isText(it.result) || (it.status !== 'testable' && it.result === undefined),
+      'needs a "result" before it is testable: what changed, where to try it, 1–3 things to check, tests run');
 
     // One case is an anecdote. A general rule has to cite at least two requests or scenarios.
     check(it.type !== 'rule' || new Set(String(it.desc).match(/\b(HUB-\d+|FS-\d+\.\d+)\b/g)).size >= 2,
@@ -110,6 +114,7 @@ function add(dir, input) {
 }
 
 const svgPath = (dir, id) => path.join(dir, 'svg', `${id}.svg`);
+const postPath = (dir, id) => svgPath(dir, `${id}-post`);
 
 // An SVG shown through <img> cannot load files, so screenshots next to it are embedded here.
 function svgDataUri(file) {
@@ -125,10 +130,12 @@ function svgDataUri(file) {
 function build(dir) {
   const data = load(dir);
   const items = data.items.map(it => {
-    const file = svgPath(dir, it.id);
+    const post = it.status === 'testable' && fs.existsSync(postPath(dir, it.id));
+    const file = post ? postPath(dir, it.id) : svgPath(dir, it.id);
+    if (post && !/<image\b/.test(fs.readFileSync(file, 'utf8'))) fail(`${file} must contain a real screenshot, not only a drawing`);
     // Closed items stay searchable but carry no picture, which keeps the page small.
     const show = !['rejected', 'done'].includes(it.status) && fs.existsSync(file);
-    return show ? { ...it, svg: svgDataUri(file) } : it;
+    return show ? { ...it, svg: svgDataUri(file), post } : it;
   });
   const json = JSON.stringify({ ...data, items }).replace(/</g, '\\u003c');
   const template = fs.readFileSync(fileURLToPath(new URL('template.html', import.meta.url)), 'utf8');
@@ -150,6 +157,7 @@ function apply(dir, input) {
       : '';
     if (stale) { console.error(`SKIPPED ${id}: ${stale}`); process.exitCode = 2; continue; }
     Object.assign(it, { status: d.status, choice: d.choice || undefined, note: d.note || undefined, decided: today() });
+    if (d.status !== 'done') delete it.result; // a rework needs a new check, not the old one
     for (const k of ['choice', 'note']) if (it[k] === undefined) delete it[k];
   }
   save(dir, data);

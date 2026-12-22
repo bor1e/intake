@@ -56,6 +56,33 @@ test('a bug needs its FS scenario before it counts as built', () => {
   assert.deepEqual(validate(data), []);
 });
 
+test('nothing is testable without a result, and a rework needs a new one', t => {
+  const data = example();
+  delete data.items.find(i => i.id === 'HUB-04').result;
+  assert.match(validate(data).join(), /HUB-04: needs a "result"/);
+  const p = project(t);
+  const from = 'testable';
+  p.run(['apply', '-'], paste({ 'HUB-04': { from, status: 'done' } }));
+  assert.ok(p.item('HUB-04').result);
+  p.run(['apply', '-'], paste({ 'HUB-04': { from: 'done', status: 'now', note: 'iPad findet nichts' } }));
+  assert.equal(p.item('HUB-04').result, undefined);
+});
+
+test('the picture after the fix is a screenshot and only shown while testing', t => {
+  const p = project(t);
+  const svg = (name, body) => fs.writeFileSync(path.join(p.dir, `svg/${name}.svg`), `<svg xmlns="http://www.w3.org/2000/svg">${body}</svg>`);
+  const built = id => JSON.parse(fs.readFileSync(path.join(p.dir, 'intake.html'), 'utf8').match(/id="data">(.*?)<\/script>/)[1]).items.find(i => i.id === id);
+  for (const id of ['HUB-04', 'HUB-07']) { svg(id, '<text>pre</text>'); svg(`${id}-post`, '<text>drawn</text>'); }
+  assert.match(p.run(['build']).stderr, /HUB-04-post\.svg must contain a real screenshot/);
+  fs.writeFileSync(path.join(p.dir, 'svg/a.jpg'), 'JPG');
+  svg('HUB-04-post', '<image href="a.jpg"/>');
+  assert.equal(p.run(['build']).status, 0);
+  const text = i => Buffer.from(i.svg.split(',')[1], 'base64').toString();
+  assert.match(text(built('HUB-04')), /base64,SlBH/);
+  assert.equal(built('HUB-04').post, true);
+  assert.match(text(built('HUB-07')), /pre/);
+});
+
 test('a rule cites at least two cases', () => {
   const data = example();
   const rule = data.items.find(i => i.type === 'rule');

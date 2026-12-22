@@ -10,7 +10,7 @@ You collect and refine. The user decides. You implement only what the user decid
 Everything lives in the core repository, in `docs/intake/`. Write titles, descriptions, questions and options in German.
 
 - `intake.json`: project, repositories and all requests. Git is its history.
-- `svg/<ID>.svg`: one optional picture per request.
+- `svg/<ID>.svg`: one optional picture per request, `svg/<ID>-post.svg` the one after the fix.
 - `intake.html`: the generated page. Do not commit or edit it.
 
 Run commands with `npx github:bor1e/intake <command>`, or `node intake.mjs <command>` inside a clone. An optional last argument names another folder.
@@ -72,7 +72,7 @@ Run `intake build` and give the user `intake.html`. Undecided requests come firs
 | Ablehnen | `rejected` | do not do it |
 | Überarbeiten | `new` with a `note` | back to step 2 |
 | Passt | `done` | tested and accepted |
-| Nachbessern | `now` with a `note` | tested, not good yet |
+| Nachbessern | `now` with a `note` | tested, not good yet; the old `result` is deleted |
 
 Never decide for the user and never fill in `choice`.
 
@@ -83,6 +83,20 @@ The user pastes the copied decisions into the chat. Save them to a file and run 
 1. Do the items under **Refine** (step 2) and rebuild the page.
 2. Implement the items under **Implement now**, in the repositories named there. For a bug or text error, write the failing test for its `FS-xx.y` first. Follow the decision and the note, not your own earlier proposal. If an item says `STILL OPEN`, ask first.
 3. Commit with the ID in the message, for example `Hub-Ref: HUB-07`.
-4. Set the item to `testable` once the user can try it. Only the user sets `done`.
+4. Verify the fix yourself, then write `result` in German, in this form:
+
+   ```text
+   Geändert: Die Suche ignoriert Niqqud im Suchwort.
+   Testen in: TestFlight 0.38.0, Android main
+   Prüfen:
+   1. „שָׁלוֹם“ suchen: gleiche Treffer wie bei „שלום“.
+   2. Ein Wort suchen, das es nicht gibt: weiterhin kein Treffer.
+   Tests: SearchTests iOS 14/14, Android 14/14
+   Nicht geprüft: iPad
+   ```
+
+   Give 1–3 checks a person can do in a minute, each with what they should see. Name only tests you ran, and say what you did not check.
+5. If the change is visible, take a screenshot of the fixed app and place it in `svg/<ID>-post.svg`: before on the left, the screenshot on the right (embedded as in step 2). Never draw the result; the build rejects a post picture without an image. If you cannot take a screenshot, leave the picture out and say so under `Nicht geprüft`.
+6. Set the item to `testable` once the user can try it, run `intake build` and give the user the page. Only the user sets `done`. After **Nachbessern**, write a new `result` and take a new screenshot.
 
 Do not start anything under **Next**.

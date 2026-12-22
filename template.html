@@ -32,6 +32,10 @@ summary small{grid-column:1}
 .body{padding:2px 16px 16px;border-top:1px solid var(--line)}
 .desc{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;max-width:72ch}
 .pic{display:block;max-width:100%;max-height:560px;margin:12px 0;border-radius:8px}
+.result{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;padding:10px 14px;border-left:3px solid var(--ok);background:var(--soft);border-radius:0 8px 8px 0}
+.result b{display:block;margin-bottom:4px}
+figure{margin:12px 0}
+figure .pic{margin:0 0 4px}
 fieldset{border:0;padding:0;margin:14px 0}
 legend{font-weight:600;padding:0;margin-bottom:6px}
 .opt{display:flex;gap:10px;align-items:baseline;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px;cursor:pointer}
@@ -68,6 +72,7 @@ const t = {
   act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
   search: 'Suchen', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
+  result: 'Umgesetzt, bitte prüfen', resultDone: 'Umgesetzt', post: 'Bild nach der Umsetzung', pre: 'Bild von vor der Umsetzung',
   none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
   count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
   manual: 'Diesen Text in den Agent-Chat kopieren:', discard: 'Verwerfen', sure: 'Alle Entscheidungen auf dieser Seite verwerfen?',
@@ -84,7 +89,7 @@ const byId = Object.fromEntries(DATA.items.map(i => [i.id, i]));
 
 // Drafts survive a reload, but not a change of the item they were made for.
 const KEY = 'intake:' + DATA.project;
-const fingerprint = it => JSON.stringify({ ...it, svg: undefined });
+const fingerprint = it => JSON.stringify({ ...it, svg: undefined, post: undefined });
 let drafts = {};
 function restore() {
   let saved = {};
@@ -107,7 +112,7 @@ function visible() {
   const num = it => Number(it.id.split('-')[1]);
   return DATA.items
     .filter(it => TABS[tab].includes(it.status) && (!p || it.platforms.includes(p)) &&
-      (!q || `${it.id} ${it.spec} ${it.title} ${it.desc} ${it.source}`.toLowerCase().includes(q)))
+      (!q || `${it.id} ${it.spec} ${it.title} ${it.desc} ${it.result ?? ''} ${it.source}`.toLowerCase().includes(q)))
     .sort((a, b) => TABS[tab].indexOf(a.status) - TABS[tab].indexOf(b.status) || b.created.localeCompare(a.created) || num(b) - num(a));
 }
 
@@ -121,12 +126,16 @@ function card(it) {
   const d = view(it);
   const radio = (value, label, rec) => `<label class="opt"><input type="radio" name="o-${esc(it.id)}" value="${esc(value)}"${d.choice === value ? ' checked' : ''}>
     <span dir="auto">${esc(label)}${rec ? ` <em>${t.rec}</em>` : ''}</span></label>`;
+  const pic = it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : '';
   return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
     <summary><b dir="auto">${esc(it.title)}</b>
       <small>${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', '))} · ${esc(it.created)}${it.spec ? ' · ' + esc(it.spec) : ''}</small>
       <span class="badge${d.act ? ' set' : ''}">${d.act ? '→ ' + t.act[d.act] : it.status === 'new' && it.note ? t.act.refine : t.status[it.status]}</span></summary>
-    <div class="body"><p class="desc" dir="auto">${esc(it.desc)}</p>
-      ${it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : ''}
+    <div class="body">
+      ${it.result ? `<div class="result" dir="auto"><b>${it.status === 'testable' ? t.result : t.resultDone}</b>${esc(it.result)}</div>` : ''}
+      ${it.status === 'testable' && pic ? `<figure>${pic}<figcaption class="dim">${it.post ? t.post : t.pre}</figcaption></figure>` : ''}
+      <p class="desc" dir="auto">${esc(it.desc)}</p>
+      ${it.status === 'testable' ? '' : pic}
       ${it.options ? `<fieldset><legend dir="auto">${esc(it.question)}</legend>
         ${it.options.map((o, i) => radio(o, o, i === it.proposal)).join('')}${radio('', t.other)}
         ${it.reason ? `<div class="dim" dir="auto">${t.rec}: ${esc(it.reason)}</div>` : ''}</fieldset>` : ''}

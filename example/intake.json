@@ -64,7 +64,8 @@
       "spec": "FS-02.3",
       "source": "beispiel/siddur-android#22",
       "created": "2026-12-16",
-      "decided": "2026-12-17"
+      "decided": "2026-12-17",
+      "result": "Geändert: Die Suche ignoriert Niqqud im Suchwort.\nTesten in: TestFlight 1.2.0, Android 1.2.0\nPrüfen:\n1. „שָׁלוֹם“ suchen: gleiche Treffer wie bei „שלום“.\n2. Ein Wort suchen, das es nicht gibt: weiterhin kein Treffer.\nTests: Suche iOS 14/14, Android 14/14\nNicht geprüft: iPad"
     },
     {
       "id": "HUB-05",

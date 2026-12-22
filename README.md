@@ -59,11 +59,15 @@ To see the example: download this repository and open `example/intake.html` in t
 
 ```text
 new ──▶ now | next | later | rejected        your decision
-now ──▶ testable ──▶ done                    built, then accepted by you
+now ──▶ testable ──▶ done                    built and checked, then accepted by you
           └──▶ now, with a note              not good yet
 ```
 
 The status answers "if" and "when" together, so there is no separate priority, horizon or roadmap field. "How" is the chosen option plus your note.
+
+## Checking a fix
+
+A request cannot become `testable` without a `result`: what changed, where to try it, 1–3 things to check, and which tests ran. The page shows it under **Zu testen**, together with a picture of the fixed app (`svg/HUB-07-post.svg`, always from a real screenshot). You click **Passt** or **Nachbessern**. Nachbessern removes the old result, so the next attempt has to be checked again.
 
 A bug or text error needs its scenario from the feature set (`"spec": "FS-02.1"`) before it can be `testable` or `done`. The brief says so when it is missing.
 
@@ -80,7 +84,7 @@ Intake replaces a much larger hub. These parts were hardly used, or something el
 | Votes, roles, helper view | One person decides |
 | Priority, horizon and roadmap | `now`, `next`, `later` |
 | Event log per item | `git log -p docs/intake/intake.json` |
-| Test checklists per platform | **Passt** or **Nachbessern** with a note |
+| Sign-off per platform | **Nachbessern** with a note that names the platform |
 | Other products, languages and ID schemes | One product, a German page, `HUB-` IDs |
 | Importers for each service | The agent reads the source; `add` takes any JSON |
 | Script that renders pictures | The agent draws the SVG |
