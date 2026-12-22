@@ -16,9 +16,11 @@ Every request is one GitHub issue in the repository named as `repo` in `docs/int
 
 Write to issues only through these commands, never by hand; they check the data and keep block and labels in step. Run them with `npx github:bor1e/intake <command>`, or `node intake.mjs <command>` inside a clone. An optional last argument names another folder. They need `gh`, logged in. Report every `CHECK` and `SKIPPED` line to the user.
 
+Finish a request before it becomes an issue, so that others never see half of one: collect (step 1), refine and draw (step 2), then `intake add`, then look at the big picture (step 3) and build the page (step 4).
+
 ## 1. Collect
 
-Read the source the user names: pasted text, screenshots, or the TestFlight feedback. Issues that people open in the `repo` are on the page already. Issues in the other repositories: suggest `gh issue transfer <number> <repo>` to the user, and do it only after they agree. Write new requests as a JSON array and run `intake add <file|->`. It creates the issues and skips machine sources it already knows.
+Read the source the user names: pasted text, screenshots, or the TestFlight feedback. Issues that people open in the `repo` are on the page already. Issues in the other repositories: suggest `gh issue transfer <number> <repo>` to the user, and do it only after they agree. Write new requests as a JSON array in a file. Sort out what is known already (`intake brief` and the issue list), then go on with step 2 before you run `intake add <file|->`. It creates the issues and skips machine sources it already knows.
 
 ```json
 [{
@@ -26,7 +28,12 @@ Read the source the user names: pasted text, screenshots, or the TestFlight feed
   "title": "Kleines Widget schneidet lange Namen ab",
   "desc": "Gemeldet von: Joshua F. · TestFlight, Build 118 · iPhone, iOS 27.3 · 21.12.2026\n\n> Das sah vorher besser aus.\n\nScreenshot: kleines Widget, oben und unten abgeschnitten.\n\nEinschätzung: Name und Uhrzeit stehen in einer Zeile. Erwartet: beides ganz lesbar.",
   "platforms": ["ios"],
-  "source": "testflight:abc123"
+  "source": "testflight:abc123",
+  "question": "Wie bekommt der Name genug Platz?",
+  "options": ["Name über zwei Zeilen", "Kleinere Schrift"],
+  "proposal": 0,
+  "reason": "Kleinere Schrift wird bei langen Namen unlesbar.",
+  "picture": "widget-namen.svg"
 }]
 ```
 
@@ -41,7 +48,7 @@ Read the source the user names: pasted text, screenshots, or the TestFlight feed
 
 ## 2. Refine
 
-For each undecided issue, first read the general rules (`FS-00.x`), then the code. Then write your changes as a JSON array and run `intake update <file|->`. Name only the fields that change; `null` removes one:
+For each new request, first read the general rules (`FS-00.x`), then the code. Then add the fields below and run `intake add`. Issues that exist already, because somebody opened them on GitHub or the user sent them back, get theirs with `intake update <file|->`. Name only the fields that change; `null` removes one:
 
 ```json
 [{ "id": "#7", "platforms": ["ios"], "question": "…", "options": ["…", "…"], "proposal": 0, "reason": "…" }]
@@ -52,7 +59,9 @@ For each undecided issue, first read the general rules (`FS-00.x`), then the cod
 - If two issues belong together, name the other one in `desc`: `Gleiche Ursache wie #38`.
 - Add `question` and 2–4 `options` when there is more than one sensible way to do it. An option is a complete, selectable answer. If the fix is obvious, ask nothing.
 - Add `proposal` (0-based index) with a one-sentence `reason` when you can recommend one. If the answer is a fact only somebody else knows, leave `proposal` out and say in `desc` who knows it. Halachic questions go to a rabbi: never recommend an answer yourself.
-- If the change is visible, draw `svg/<number>.svg` **before** the decision: current state on the left, proposed state on the right, the difference marked. Use [this example](https://raw.githubusercontent.com/bor1e/intake/main/example/svg/7.svg) as a pattern. With a screenshot, save it as `svg/<number>.jpg` and place it with `<image href="<number>.jpg" …/>`; the build embeds it. Scale it down first, about 500 px wide is enough.
+- If the change is visible, draw an SVG **before** the decision: current state on the left, proposed state on the right, the difference marked. Use [this example](https://raw.githubusercontent.com/bor1e/intake/main/example/svg/7.svg) as a pattern. With a screenshot, save it as a JPG in `svg/` too and place it with `<image href="widget-namen.jpg" …/>`; it is embedded for you. Scale it down first, about 500 px wide is enough.
+- Save the SVG in `docs/intake/svg/` under a name of its own and give that name as `picture`. `add` and `update` upload it as a PNG into the issue and rename the file to `<number>.svg`.
+- Look at every screenshot before that. Crop or cover names, addresses and notifications: what is uploaded is hard to remove.
 - If the issue has a `note`, the user sent it back. Do what the note asks, then set `note` to `null`.
 
 ## 3. See the big picture
@@ -110,6 +119,6 @@ The user pastes the copied decisions into the chat. Save them to a file and run 
 
    Give 1–3 checks a person can do in a minute, each with what they should see. Name only tests you ran, and say what you did not check. Leave out `Regeln` if none applies.
 6. If the change is visible, take a screenshot of the fixed app and place it in `svg/<number>-post.svg`: before on the left, the screenshot on the right (embedded as in step 2). Never draw the result; the build rejects a post picture without an image. If you cannot take a screenshot, leave the picture out and say so under `Nicht geprüft`.
-7. Once the user can try it, run `intake update` with `"status": "testable"` and the `result`, then `intake build`, and give the user the page. After **Nachbessern**, write a new `result` and take a new screenshot.
+7. Once the user can try it, run `intake update` with `"status": "testable"` and the `result` (it posts the result and the picture after the fix as a comment), then `intake build`, and give the user the page. After **Nachbessern**, write a new `result` and take a new screenshot.
 
 Do not start anything under **Next**.

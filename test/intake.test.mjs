@@ -211,6 +211,39 @@ test('the picture after the fix is a screenshot and only shown while testing', t
   assert.match(text(7), /pre/);
 });
 
+test('pictures go to GitHub with the issue and stay there', t => {
+  const p = project(t);
+  const file = name => path.join(p.dir, 'svg', name);
+  const svg = (name, body) => fs.writeFileSync(file(name), `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">${body}</svg>`);
+  svg('neu.svg', '<rect width="9" height="9"/>');
+  for (const picture of ['fehlt.svg', '../neu.svg', '7.svg']) assert.equal(p.run(['add', '-'], [{ ...request, picture }]).status, 1);
+  svg('mail.svg', '<text>miriam@example.org</text>');
+  assert.match(p.run(['add', '-'], [{ ...request, picture: 'mail.svg' }]).stderr, /e-mail address/);
+  assert.equal(p.db().writes, undefined);
+
+  const r = p.run(['add', '-'], [{ ...request, picture: 'neu.svg' }]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(fs.existsSync(file('10.svg')) && !fs.existsSync(file('neu.svg')));
+  const line = /!\[Intake: vorher und Vorschlag\]\(https:[^)]*\)/g;
+  const [first] = p.issue(10).body.match(line);
+  assert.equal(p.item(10).desc, 'Broken.');
+  p.run(['update', '-'], [{ id: '#10', desc: 'Neuer Text.' }]);
+  p.run(['apply', '-'], paste({ '#10': { from: 'new', status: 'now' } }));
+  assert.deepEqual(p.issue(10).body.match(line), [first]); // a new text and a decision keep the picture
+
+  svg('besser.svg', '<rect width="5" height="5"/>');
+  p.run(['update', '-'], [{ id: '#10', picture: 'besser.svg' }]);
+  assert.equal(p.issue(10).body.match(line).length, 1);
+  assert.notEqual(p.issue(10).body.match(line)[0], first);
+
+  svg('10-post.svg', '<text>drawn</text>');
+  const done = [{ id: '#10', status: 'testable', result: 'Fertig.' }];
+  assert.match(p.run(['update', '-'], done).stderr, /real screenshot/);
+  svg('10-post.svg', '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" width="5" height="5"/>');
+  assert.equal(p.run(['update', '-'], done).status, 0);
+  assert.match(p.issue(10).comments.at(-1), /Fertig\.[\s\S]*!\[Intake: nach der Umsetzung\]\(https:/);
+});
+
 test('build embeds text safely', t => {
   const list = issues();
   list[4].title = '</script><script>alert(1)</script> $& $1';

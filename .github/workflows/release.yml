@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -yq librsvg2-bin
       - run: node --test
       - name: Tag the version in package.json
         env:

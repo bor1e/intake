@@ -6,7 +6,16 @@ const db = JSON.parse(fs.readFileSync(file, 'utf8'));
 const [group, cmd, ...args] = process.argv.slice(2);
 const all = name => args.flatMap((a, i) => a === name ? [args[i + 1]] : a.startsWith(`${name}=`) ? [a.slice(name.length + 1)] : []);
 const need = l => { if (!db.labels.includes(l)) { console.error(`label ${l} not found`); process.exit(1); } return { name: l }; };
-const stdin = () => fs.readFileSync(0, 'utf8');
+const text = () => {
+  const from = all('--body-file')[0];
+  let body = fs.readFileSync(from === '-' ? 0 : from, 'utf8');
+  for (const file of all('--attach')) {
+    const name = `./${file.split('/').pop()}`;
+    if (!fs.readFileSync(file).subarray(1, 4).equals(Buffer.from('PNG')) || !body.includes(`(${name})`)) { console.error('bad attachment'); process.exit(1); }
+    body = body.replace(`(${name})`, `(https://github.com/user-attachments/assets/${db.writes ?? 0})`);
+  }
+  return body;
+};
 if (db.failOn === cmd) { console.error('simulated failure'); process.exit(1); }
 if (all('-R')[0] !== 'beispiel/siddur-core') { console.error('wrong repository'); process.exit(1); }
 const issue = db.issues.find(i => i.number === Number(args[0]));
@@ -16,16 +25,16 @@ const run = {
   'issue list': () => console.log(JSON.stringify(db.issues)),
   'issue create': () => {
     const number = Math.max(0, ...db.issues.map(i => i.number)) + 1, url = `https://github.com/beispiel/siddur-core/issues/${number}`;
-    db.issues.push({ number, url, title: all('--title')[0], body: stdin(), labels: all('--label').map(need), state: 'OPEN', stateReason: '', createdAt: '2026-12-22T09:00:00Z', author: { login: 'bot' } });
+    db.issues.push({ number, url, title: all('--title')[0], body: text(), labels: all('--label').map(need), state: 'OPEN', stateReason: '', createdAt: '2026-12-22T09:00:00Z', author: { login: 'bot' } });
     console.log(url);
   },
   'issue edit': () => {
-    issue.title = all('--title')[0]; issue.body = stdin();
+    issue.title = all('--title')[0]; issue.body = text();
     issue.labels = issue.labels.filter(l => !all('--remove-label').includes(l.name)).concat(all('--add-label').map(need));
   },
   'issue close': () => { issue.state = 'CLOSED'; issue.stateReason = all('--reason')[0] === 'completed' ? 'COMPLETED' : 'NOT_PLANNED'; },
   'issue reopen': () => { issue.state = 'OPEN'; issue.stateReason = 'REOPENED'; },
-  'issue comment': () => (issue.comments ??= []).push(stdin())
+  'issue comment': () => (issue.comments ??= []).push(text())
 }[`${group} ${cmd}`];
 if (!run) { console.error(`unexpected: gh ${group} ${cmd}`); process.exit(1); }
 run();

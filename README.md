@@ -19,7 +19,7 @@ It is made to be used with an AI agent. The agent reads the sources, writes the 
 
 ## Start
 
-Requires Node.js 20 or newer and the [GitHub CLI](https://cli.github.com), logged in. In the core repository, create `docs/intake/intake.json`:
+Requires Node.js 20 or newer and the [GitHub CLI](https://cli.github.com), logged in and recent enough for `gh issue create --attach`. Pictures also need `rsvg-convert` (macOS: `brew install librsvg`). In the core repository, create `docs/intake/intake.json`:
 
 ```json
 {
@@ -50,6 +50,7 @@ Decide on the page, click **Entscheidungen kopieren**, and paste the result into
 | Done, rejected | Closed as completed, closed as not planned |
 | Type and platforms | Labels `bug`, `enhancement`, `text`, `rule`, and `web`, `core`, `ios`, `android` |
 | Question, options, choice, note, result | One `intake` block at the end of the issue text |
+| Picture | Uploaded as PNG: before and proposal in the text, after the fix in a comment. The SVG stays in `docs/intake/svg/` for the page |
 | History | One comment per decision |
 
 Issues that somebody opens directly on GitHub appear as undecided. Missing labels are created on the first write. If an issue cannot be read, `build` prints a `CHECK` line, shows its plain text and leaves it alone.
@@ -60,13 +61,13 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 
 | Command | What it does |
 |---|---|
-| `npx github:bor1e/intake add <requests.json\|-> [dir]` | Create one issue per request, skip known sources |
+| `npx github:bor1e/intake add <requests.json\|-> [dir]` | Create one issue per request, complete with options and picture; skip known sources |
 | `npx github:bor1e/intake update <changes.json\|-> [dir]` | Refine issues, or mark them testable |
 | `npx github:bor1e/intake build [dir]` | Load the issues and write `intake.html` |
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
-These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v2.0.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
+These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v2.1.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
 
 To see the example: download this repository and open `example/intake.html` in the browser.
 

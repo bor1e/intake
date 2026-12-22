@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const USAGE = `intake — organise GitHub issues: collect, decide if/when/how, hand over to implementation
 
-  intake add    <requests.json|-> [dir]   create one issue per request (skips known sources)
+  intake add    <requests.json|-> [dir]   create one issue per request, with its picture (skips known sources)
   intake update <changes.json|-> [dir]    refine issues or mark them testable: [{ "id": "#12", … }]
   intake build  [dir]                     load the issues and write <dir>/intake.html
   intake apply  <decisions.txt|-> [dir]   write copied decisions to the issues, then print the brief
@@ -23,6 +24,7 @@ const OPEN_LABELS = ['now', 'next', 'later', 'testable'].map(s => `intake:${s}`)
 const BLOCK = ['source', 'question', 'options', 'proposal', 'reason', 'choice', 'note', 'result'];
 const KEYS = ['id', 'type', 'status', 'title', 'desc', 'platforms', 'created', 'url', ...BLOCK];
 
+const EMAIL = /[\w.+-]+@[\w-]+\.\w/;
 const isText = v => typeof v === 'string' && v.trim() !== '';
 const isMachine = source => /^\S+[:#]\S+$/.test(source); // testflight:abc, owner/repo#12
 
@@ -75,7 +77,7 @@ function validateInput(it, repos) {
   const add = msg => errs.push(`${it.id ?? `"${it.title}"`}: ${msg}`);
   if (!isText(it.desc)) add('"desc" is missing');
   if (!it.platforms?.length) add('platforms must not be empty');
-  if (/[\w.+-]+@[\w-]+\.\w/.test(JSON.stringify(it))) add('contains an e-mail address; name the reporter as "Joshua F."');
+  if (EMAIL.test(JSON.stringify(it))) add('contains an e-mail address; name the reporter as "Joshua F."');
   return errs;
 }
 
@@ -83,15 +85,30 @@ function gh(args, input) {
   try {
     return execFileSync('gh', args, { input, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] });
   } catch (e) {
-    return fail(e.code === 'ENOENT' ? 'the GitHub CLI "gh" is not installed (https://cli.github.com)' : `gh ${args.slice(0, 3).join(' ')}: ${(e.stderr || e.message).trim()}`);
+    return fail(e.code === 'ENOENT' ? 'the GitHub CLI "gh" is not installed (https://cli.github.com)' : `gh ${args.slice(0, 3).join(' ')}: ${[e.stderr || e.message, e.stdout].filter(Boolean).join(' ').trim()}`);
   }
+}
+
+// The picture of an issue is one line of its text, uploaded by intake. It is kept apart from "desc", so that a new text cannot lose it.
+const IMAGE = /^!\[Intake: [^\]\n]*\]\([^)\n]*\)[ \t]*$/gm;
+
+// Runs gh with a text and, if given, a picture. GitHub gets a PNG, because an SVG with an embedded screenshot may not show there.
+function ghText(args, text, png) {
+  if (!png) return gh([...args, '--body-file', '-'], text);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'intake-'));
+  process.once('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(tmp, 'text.md'), text);
+  fs.writeFileSync(path.join(tmp, 'picture.png'), png);
+  return gh([...args, '--body-file', path.join(tmp, 'text.md'), '--attach', path.join(tmp, 'picture.png')]);
 }
 
 const FENCE = /^```intake[ \t]*\n([\s\S]*?)\n```[ \t]*$/gm;
 
 export function fromIssue(issue, repos) {
   const labels = issue.labels.map(l => l.name);
-  const body = (issue.body ?? '').replace(/\r\n/g, '\n');
+  const raw = (issue.body ?? '').replace(/\r\n/g, '\n');
+  const image = raw.match(IMAGE)?.at(-1).trim();
+  const body = raw.replace(IMAGE, '').replace(/\n{3,}(?=```intake)/, '\n\n');
   const closed = issue.state === 'CLOSED';
   const label = OPEN_LABELS.find(l => labels.includes(l))?.slice('intake:'.length);
   const base = {
@@ -106,7 +123,7 @@ export function fromIssue(issue, repos) {
     url: issue.url,
     source: `GitHub: ${issue.author?.login ?? 'unbekannt'}`
   };
-  const meta = { labels, closed, item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
+  const meta = { labels, closed, image, item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
   const block = [...body.matchAll(FENCE)].at(-1);
   if (!block) return meta;
   let fields;
@@ -121,9 +138,9 @@ export function fromIssue(issue, repos) {
   return errs.length ? { ...meta, invalid: full, problem: errs.join('; ') } : { ...meta, item: full };
 }
 
-export function toBody(it) {
+export function toBody(it, image) {
   const fields = Object.fromEntries(BLOCK.filter(k => it[k] !== undefined).map(k => [k, it[k]]));
-  return `${it.desc.trim()}\n\n\`\`\`intake\n${JSON.stringify(fields, null, 2)}\n\`\`\`\n`;
+  return `${it.desc.trim()}\n\n${image ? `${image}\n\n` : ''}\`\`\`intake\n${JSON.stringify(fields, null, 2)}\n\`\`\`\n`;
 }
 
 function load(dir) {
@@ -154,18 +171,20 @@ function prepareWrite({ repo, repos, demo }) {
   for (const l of [...Object.values(TYPE_LABEL), ...Object.keys(repos), ...OPEN_LABELS]) if (!have.includes(l)) gh(['label', 'create', l, '-R', repo]);
 }
 
+const NEW_IMAGE = '![Intake: vorher und Vorschlag](./picture.png)';
+
 // Order matters: if a step fails, the issue keeps its label and shows up as CHECK instead of looking undecided.
-function write({ repo, repos }, entry, it, comment) {
+function write({ repo, repos }, entry, it, { comment, picture, post } = {}) {
   const nr = it.id.slice(1);
   const wanted = wantedLabels(it);
   const managed = [...Object.values(TYPE_LABEL), ...Object.keys(repos), ...OPEN_LABELS];
   const close = ['done', 'rejected'].includes(it.status);
   if (close && !entry.closed) gh(['issue', 'close', nr, '-R', repo, '--reason', it.status === 'done' ? 'completed' : 'not planned']);
-  gh(['issue', 'edit', nr, '-R', repo, `--title=${it.title}`, '--body-file', '-',
+  ghText(['issue', 'edit', nr, '-R', repo, `--title=${it.title}`,
     ...wanted.filter(l => !entry.labels.includes(l)).flatMap(l => ['--add-label', l]),
-    ...entry.labels.filter(l => managed.includes(l) && !wanted.includes(l)).flatMap(l => ['--remove-label', l])], toBody(it));
+    ...entry.labels.filter(l => managed.includes(l) && !wanted.includes(l)).flatMap(l => ['--remove-label', l])], toBody(it, picture ? NEW_IMAGE : entry.image), picture);
   if (!close && entry.closed) gh(['issue', 'reopen', nr, '-R', repo]);
-  if (comment) gh(['issue', 'comment', nr, '-R', repo, '--body-file', '-'], comment);
+  if (comment) ghText(['issue', 'comment', nr, '-R', repo], post ? `${comment}\n\n![Intake: nach der Umsetzung](./picture.png)` : comment, post);
 }
 
 function add(dir, input) {
@@ -176,16 +195,25 @@ function add(dir, input) {
   const known = new Map((data.known ?? []).map(s => [s, 'known']));
   for (const e of data.entries) { const s = (e.invalid ?? e.item).source; if (isMachine(s)) known.set(s, e.item.id); }
   const fresh = [];
-  for (const { id, status, choice, ...req } of incoming) {
+  const pictures = new Map();
+  for (const { id, status, choice, picture, ...req } of incoming) {
     if (known.has(req.source)) console.log(`skipped "${req.title}": ${req.source} is already ${known.get(req.source)}`);
-    else fresh.push({ ...req, status: 'new' });
+    else {
+      const it = { ...req, status: 'new' };
+      fresh.push(it);
+      if (picture !== undefined) pictures.set(it, picture);
+    }
   }
-  const errs = fresh.flatMap(it => validateInput(it, data.repos));
+  const errs = fresh.flatMap(it => [...validateInput(it, data.repos), ...pictureErrors(dir, pictures.get(it))]);
+  if (new Set(pictures.values()).size < pictures.size) errs.push('each request needs its own picture');
   if (errs.length) fail(...errs, 'nothing was created');
+  const pngs = new Map([...pictures].map(([it, name]) => [it, toPng(path.join(dir, 'svg', name))]));
   if (fresh.length) prepareWrite(data);
   for (const it of fresh) {
-    const url = gh(['issue', 'create', '-R', data.repo, `--title=${it.title}`, '--body-file', '-', ...wantedLabels(it).flatMap(l => ['--label', l])], toBody(it)).trim();
+    const png = pngs.get(it);
+    const url = ghText(['issue', 'create', '-R', data.repo, `--title=${it.title}`, ...wantedLabels(it).flatMap(l => ['--label', l])], toBody(it, png && NEW_IMAGE), png).trim();
     it.id = `#${url.split('/').pop()}`;
+    if (png) fs.renameSync(path.join(dir, 'svg', pictures.get(it)), svgPath(dir, it.id));
     console.log(`added ${it.id} "${it.title}" ${url}`);
   }
   console.log('\nBig picture: which general rule is behind the last 10 requests? (SKILL.md, step 3)');
@@ -197,7 +225,7 @@ function update(dir, input) {
   const changes = parse(input, 'input');
   if (!Array.isArray(changes)) fail('input must be a JSON array of changes');
   const errs = [];
-  const planned = changes.map(({ id, ...change }) => {
+  const planned = changes.map(({ id, picture, ...change }) => {
     const entry = data.entries.find(e => e.item.id === id);
     if (!entry) { errs.push(`${id}: unknown issue`); return null; }
     if (entry.unreadable) { errs.push(`${id}: ${entry.problem}; repair it on GitHub first`); return null; }
@@ -206,26 +234,60 @@ function update(dir, input) {
     if (change.status !== undefined && !(change.status === 'testable' && ['now', 'testable'].includes(old.status))) errs.push(`${id}: only "now" can become "testable" here; all else is the user's decision`);
     const it = { ...old, ...change };
     for (const k of BLOCK) if (it[k] === null) delete it[k];
-    errs.push(...validateInput(it, data.repos));
-    return { entry, it, comment: it.result && it.result !== old.result ? `**Umgesetzt, bitte prüfen**\n\n${it.result}` : '' };
+    errs.push(...validateInput(it, data.repos), ...pictureErrors(dir, picture, id));
+    const post = change.status === 'testable' && fs.existsSync(postPath(dir, id)) && postPath(dir, id);
+    if (post) errs.push(...svgErrors(post));
+    return { entry, it, picture, post, comment: it.result && it.result !== old.result ? `**Umgesetzt, bitte prüfen**\n\n${it.result}` : '' };
   });
   if (errs.length) fail(...errs, 'nothing was changed');
+  const uploads = planned.map(p => ({ picture: p.picture && toPng(path.join(dir, 'svg', p.picture)), post: p.post && p.comment && toPng(p.post) }));
   prepareWrite(data);
-  for (const { entry, it, comment } of planned) { write(data, entry, it, comment); console.log(`updated ${it.id} "${it.title}"`); }
+  planned.forEach(({ entry, it, comment, picture }, i) => {
+    write(data, entry, it, { comment, ...uploads[i] });
+    if (picture) fs.renameSync(path.join(dir, 'svg', picture), svgPath(dir, it.id));
+    console.log(`updated ${it.id} "${it.title}"`);
+  });
 }
 
 const svgPath = (dir, id) => path.join(dir, 'svg', `${id.replace('#', '')}.svg`);
 const postPath = (dir, id) => svgPath(dir, `${id}-post`);
 
 // An SVG shown through <img> cannot load files, so screenshots next to it are embedded here.
-function svgDataUri(file) {
-  const svg = fs.readFileSync(file, 'utf8').replace(/href="([\w.-]+\.(png|jpe?g|webp))"/gi, (_, name, ext) => {
+function embedded(file) {
+  return fs.readFileSync(file, 'utf8').replace(/href="([\w.-]+\.(png|jpe?g|webp))"/gi, (_, name, ext) => {
     const img = path.join(path.dirname(file), name);
     if (!fs.existsSync(img)) fail(`${file}: screenshot ${name} not found`);
     const mime = ext.toLowerCase().replace('jpg', 'jpeg');
     return `href="data:image/${mime};base64,${fs.readFileSync(img, 'base64')}"`;
   });
-  return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+}
+
+const svgDataUri = file => `data:image/svg+xml;base64,${Buffer.from(embedded(file)).toString('base64')}`;
+
+function toPng(file) {
+  try {
+    return execFileSync('rsvg-convert', ['--width', '1400', '--keep-aspect-ratio'], { input: embedded(file), maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] });
+  } catch (e) {
+    return fail(e.code === 'ENOENT' ? 'pictures need rsvg-convert (macOS: brew install librsvg)' : `${file}: ${String(e.stderr || e.message).trim()}`);
+  }
+}
+
+const needsScreenshot = file => /-post\.svg$/.test(file) && !/<image\b/.test(fs.readFileSync(file, 'utf8'));
+
+function svgErrors(file) {
+  return [
+    needsScreenshot(file) && `${file} must contain a real screenshot, not only a drawing`,
+    EMAIL.test(fs.readFileSync(file, 'utf8')) && `${file} contains an e-mail address`
+  ].filter(Boolean);
+}
+
+// "picture" names a file in svg/. It has a name of its own until the issue number exists.
+function pictureErrors(dir, name, id) {
+  if (name === undefined) return [];
+  if (typeof name !== 'string' || !/^[\w-]+\.svg$/.test(name)) return ['"picture" must be the name of an SVG file in svg/'];
+  if (/^\d+(-post)?\.svg$/.test(name) && name !== `${id?.slice(1)}.svg`) return [`${name} belongs to another issue`];
+  const file = path.join(dir, 'svg', name);
+  return fs.existsSync(file) ? svgErrors(file) : [`${file} not found`];
 }
 
 function build(dir) {
@@ -233,7 +295,7 @@ function build(dir) {
   const items = all.map(it => {
     const post = it.status === 'testable' && fs.existsSync(postPath(dir, it.id));
     const file = post ? postPath(dir, it.id) : svgPath(dir, it.id);
-    if (post && !/<image\b/.test(fs.readFileSync(file, 'utf8'))) fail(`${file} must contain a real screenshot, not only a drawing`);
+    if (post && needsScreenshot(file)) fail(`${file} must contain a real screenshot, not only a drawing`);
     // Closed items stay searchable but carry no picture, which keeps the page small.
     const show = !['rejected', 'done'].includes(it.status) && fs.existsSync(file);
     return show ? { ...it, svg: svgDataUri(file), post } : it;
@@ -272,7 +334,7 @@ function apply(dir, input) {
     planned.push([entry, next, decisionComment(d.from, next)]);
   }
   if (planned.length) prepareWrite(data);
-  for (const [entry, next, comment] of planned) { write(data, entry, next, comment); Object.assign(entry, { item: next }); }
+  for (const [entry, next, comment] of planned) { write(data, entry, next, { comment }); Object.assign(entry, { item: next }); }
   brief(dir, { ...data, items: data.entries.map(e => e.item) });
 }
 
