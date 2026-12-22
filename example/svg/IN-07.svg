@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="system-ui, sans-serif">
+  <rect width="760" height="330" rx="12" fill="#f6f8fa" stroke="#d0d7de"/>
+  <g font-size="14" font-weight="700"><text x="40" y="40" fill="#a3231d">Current</text><text x="410" y="40" fill="#0f6f43">Proposed (first option)</text></g>
+  <g fill="#fff" stroke="#c8d0dc"><rect x="40" y="58" width="190" height="190" rx="26"/><rect x="410" y="58" width="190" height="190" rx="26"/></g>
+  <g font-size="17" font-weight="650" fill="#141923">
+    <text x="58" y="104">Upper M…</text><text x="428" y="98">Upper Meadow</text><text x="428" y="120">Ridge Trail</text>
+  </g>
+  <g font-size="14" fill="#5b6475"><text x="166" y="104">12.4 km</text><text x="428" y="146">12.4 km</text></g>
+  <g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M58 214l34-38 28 22 36-46 56 62" stroke="#94a3b8"/><path d="M428 224l34-32 28 18 36-36 56 50" stroke="#94a3b8"/>
+  </g>
+  <rect x="50" y="82" width="170" height="34" rx="8" fill="none" stroke="#a3231d" stroke-width="2"/>
+  <rect x="420" y="76" width="170" height="80" rx="8" fill="none" stroke="#0f6f43" stroke-width="2"/>
+  <g font-size="14" fill="#3c4454"><text x="40" y="280">Name and distance share one line,</text><text x="40" y="300">long names are cut off.</text>
+    <text x="410" y="280">The name gets two lines,</text><text x="410" y="300">the distance moves below it.</text></g>
+</svg>

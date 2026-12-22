@@ -1,1 +1,85 @@
-# intake
+# Intake
+
+**Collect app requests from anywhere, decide if, when and how on one page, and hand the decisions to your coding agent.**
+
+![The intake page: a request with a before/after picture and two options](docs/preview.png)
+
+```text
+ COLLECT             REFINE                  DECIDE                 IMPLEMENT
+ chat, TestFlight,   agent adds options,     you click Now, Next,   agent gets a brief
+ issues, PRs     ──▶ a recommendation    ──▶ Later, Reject or   ──▶ and builds what you
+ (agent)             and a picture           Refine                 decided
+                         ▲                      │
+                         └────── Refine ────────┘
+```
+
+It is made to be used with an AI agent. The agent reads the sources, writes the options and draws the pictures. Intake gives that work a fixed structure: one JSON file, one offline HTML page, no server, no dependencies.
+
+## Start
+
+Requires Node.js 20 or newer. In your app project, create `docs/intake/intake.json`:
+
+```json
+{
+  "project": "Trailmix",
+  "lang": "en",
+  "prefix": "IN",
+  "repos": {
+    "web": "acme/trailmix-web",
+    "core": "acme/trailmix-core",
+    "ios": "acme/trailmix-ios",
+    "android": "acme/trailmix-android"
+  },
+  "items": []
+}
+```
+
+List only the platforms you have. `lang` is `en` or `de`. Add `docs/intake/intake.html` to `.gitignore`.
+
+Then copy [`skills/intake/`](skills/intake/SKILL.md) to `~/.claude/skills/` (or your agent's skill folder) and say:
+
+> Here is new feedback: … Add it to the intake and show me what is undecided.
+
+Decide on the page, click **Copy decisions**, and paste the result into the chat.
+
+## Commands
+
+The agent runs these for you. The folder is optional and defaults to `docs/intake`.
+
+| Command | What it does |
+|---|---|
+| `npx github:bor1e/intake add <requests.json\|-> [dir]` | Append requests, assign IDs, skip known sources |
+| `npx github:bor1e/intake build [dir]` | Check the data and write `intake.html` |
+| `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions back and print the brief |
+| `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
+
+To see the example: clone this repository, run `node intake.mjs build example` and open `example/intake.html`.
+
+## One status, seven values
+
+```text
+new ──▶ now | next | later | rejected        your decision
+now ──▶ testable ──▶ done                    built, then accepted by you
+          └──▶ now, with a note              not good yet
+```
+
+The status answers "if" and "when" together, so there is no separate priority, horizon or roadmap field. "How" is the chosen option plus your note.
+
+## Left out on purpose
+
+Intake replaces a much larger hub. These parts were hardly used, or something else already does the job:
+
+| Left out | Instead |
+|---|---|
+| Votes, roles, helper view | One person decides |
+| Priority, horizon and roadmap | `now`, `next`, `later` |
+| Event log per item | `git log -p docs/intake/intake.json` |
+| Test checklists per platform | **Works** or **Rework** with a note |
+| Importers for each service | The agent reads the source; `add` takes any JSON |
+| Script that renders pictures | The agent draws the SVG |
+
+If several people outside Git have to agree on a spec, use [Clarifier](https://github.com/bor1e/clarifier).
+
+## License
+
+[MIT](LICENSE)

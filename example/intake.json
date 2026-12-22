@@ -1,0 +1,103 @@
+{
+  "project": "Trailmix",
+  "lang": "en",
+  "prefix": "IN",
+  "repos": {
+    "web": "acme/trailmix-web",
+    "core": "acme/trailmix-core",
+    "ios": "acme/trailmix-ios",
+    "android": "acme/trailmix-android"
+  },
+  "items": [
+    {
+      "id": "IN-01",
+      "type": "text",
+      "status": "done",
+      "title": "Typo in the trail description of the Eagle Loop",
+      "desc": "\"Steap climb\" should read \"steep climb\".",
+      "platforms": ["core"],
+      "source": "E-mail 12 Dec",
+      "created": "2026-12-12",
+      "decided": "2026-12-13"
+    },
+    {
+      "id": "IN-02",
+      "type": "request",
+      "status": "rejected",
+      "title": "Feedback form inside the app",
+      "desc": "A form for bugs and wishes in the settings.",
+      "platforms": ["ios", "android"],
+      "source": "Chat 14 Dec",
+      "created": "2026-12-14",
+      "note": "The store reviews and the web form are enough.",
+      "decided": "2026-12-15"
+    },
+    {
+      "id": "IN-03",
+      "type": "request",
+      "status": "later",
+      "title": "Link a trail to its public transport stop",
+      "desc": "Show the nearest bus stop and open it in the maps app.",
+      "platforms": ["web", "ios", "android"],
+      "source": "Chat 14 Dec",
+      "created": "2026-12-14",
+      "decided": "2026-12-15"
+    },
+    {
+      "id": "IN-04",
+      "type": "bug",
+      "status": "testable",
+      "title": "Reading position is lost when the language changes",
+      "desc": "Switching from English to German in a long trail guide jumps back to the top.",
+      "platforms": ["ios", "android"],
+      "source": "acme/trailmix-android#22",
+      "created": "2026-12-16",
+      "decided": "2026-12-17"
+    },
+    {
+      "id": "IN-05",
+      "type": "request",
+      "status": "new",
+      "title": "Hide sunrise and sunset times that have passed",
+      "desc": "After sunset the widget still shows today's sunrise. A tester asks to hide times that are over.",
+      "platforms": ["ios", "android"],
+      "source": "testflight:demo-0005",
+      "created": "2026-12-19",
+      "question": "What should the widget show after sunset?",
+      "options": [
+        "Tomorrow's sunrise and sunset, marked as tomorrow",
+        "Only the times still to come today, otherwise nothing",
+        "Leave it, but grey out the times that have passed"
+      ],
+      "proposal": 0,
+      "reason": "The widget is never empty, and nobody plans for a time that is over."
+    },
+    {
+      "id": "IN-06",
+      "type": "bug",
+      "status": "new",
+      "title": "Elevation shows 0 m for imported GPX files",
+      "desc": "GPX files without <ele> tags show \"0 m\" instead of no value. Seen in the web upload and in both apps.",
+      "platforms": ["core"],
+      "source": "acme/trailmix-core#41",
+      "created": "2026-12-20"
+    },
+    {
+      "id": "IN-07",
+      "type": "bug",
+      "status": "new",
+      "title": "Small widget cuts off long trail names",
+      "desc": "On the small home screen widget the name and the distance share one line, so \"Upper Meadow Ridge Trail\" ends after \"Upper M…\".",
+      "platforms": ["ios"],
+      "source": "testflight:demo-0007",
+      "created": "2026-12-21",
+      "question": "How should the small widget make room for the name?",
+      "options": [
+        "Name on two lines, distance below",
+        "Keep one line and shrink the font until it fits"
+      ],
+      "proposal": 0,
+      "reason": "Shrunk text falls below a readable size for the longest names."
+    }
+  ]
+}
