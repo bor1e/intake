@@ -115,6 +115,7 @@ test('add creates labelled issues, forces status new and skips known machine sou
   const batch = [{ ...request, id: '#1', status: 'done', choice: 'x' }, { ...request, title: 'Same report, second request' }, { ...request, source: 'testflight:old' }];
   const r = p.run(['add', '-'], batch);
   assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /added #10 [^\n]*\n  no picture: /);
   assert.match(r.stdout, /skipped "New one": testflight:old[\s\S]*Big picture[\s\S]*#11 Same report/);
   assert.doesNotMatch(r.stdout, /#8 /); // rules are not evidence for rules
   assert.equal(p.item(10).status, 'new');
@@ -223,6 +224,7 @@ test('pictures go to GitHub with the issue and stay there', t => {
 
   const r = p.run(['add', '-'], [{ ...request, picture: 'neu.svg' }]);
   assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /no picture/);
   assert.ok(fs.existsSync(file('10.svg')) && !fs.existsSync(file('neu.svg')));
   const line = /!\[Intake: vorher und Vorschlag\]\(https:[^)]*\)/g;
   const [first] = p.issue(10).body.match(line);

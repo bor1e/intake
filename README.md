@@ -67,7 +67,7 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
-These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v2.2.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
+These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v2.2.1 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
 
 To see the example: download this repository and open `example/intake.html` in the browser.
 

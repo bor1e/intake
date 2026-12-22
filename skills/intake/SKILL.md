@@ -42,7 +42,7 @@ Read the source the user names: pasted text, screenshots, or the TestFlight feed
 - `desc` has four parts: who reported it, their exact words as a quote, what the screenshot shows, and your own reading, kept apart.
 - Name reporters by first name and initial (`Joshua F.`), or `anonym`. Never write an e-mail address, a phone number or a full name into an issue: its history stays visible. This also applies to screenshots. The `source` leads back to the original.
 - If somebody else reports the same problem, add their `Gemeldet von` line to the existing issue instead of creating a second one.
-- One request per issue. Split feedback that contains two; both keep the same `source`.
+- One request per issue. Split feedback that contains two; both keep the same `source`, each gets the screenshot it is about, and each names the other (`Gehört zu #25`). This also applies to a rule that comes from the same feedback.
 - `type` is `bug`, `request` or `text` (wording, niqqud, transliteration). `rule` is for step 3.
 - `platforms` are `web`, `core`, `ios`, `android`, as listed under `repos` in `intake.json`. Name the place where the change is made: a wrong prayer text is `core`, because the apps take it from there.
 - `source` is a stable reference where one exists (`testflight:<id>`, `owner/repo#12`, a URL). Otherwise say where it came from: `Chat 21.12.`.

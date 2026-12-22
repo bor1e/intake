@@ -220,6 +220,7 @@ function add(dir, input) {
     it.id = `#${url.split('/').pop()}`;
     if (png) fs.renameSync(path.join(dir, 'svg', pictures.get(it)), svgPath(dir, it.id));
     console.log(`added ${it.id} "${it.title}" ${url}`);
+    if (!png) console.log(`  no picture: if the user sent a screenshot for this, add it now: intake update with { "id": "${it.id}", "picture": "<name>.svg" }`);
   }
   console.log('\nBig picture: which general rule is behind the last 10 requests? (SKILL.md, step 3)');
   for (const i of [...data.items, ...fresh].filter(i => i.type !== 'rule').slice(-10)) console.log(`  ${i.id} ${i.title}`);
