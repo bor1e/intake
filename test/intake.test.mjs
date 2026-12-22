@@ -20,8 +20,8 @@ function project(t, data = example()) {
     item: id => JSON.parse(fs.readFileSync(path.join(dir, 'intake.json'), 'utf8')).items.find(i => i.id === id)
   };
 }
-const paste = decisions => 'Some text\n\n```json\n' + JSON.stringify({ project: 'Trailmix', decisions }, null, 2) + '\n```\n';
-const request = { type: 'bug', title: 'New one', desc: 'Broken.', platforms: ['web'], source: 'acme/trailmix-web#7' };
+const paste = decisions => 'Some text\n\n```json\n' + JSON.stringify({ project: 'Siddur (Beispiel)', decisions }, null, 2) + '\n```\n';
+const request = { type: 'bug', title: 'New one', desc: 'Broken.', platforms: ['web'], source: 'beispiel/siddur-web#7' };
 
 test('the example is valid', () => assert.deepEqual(validate(example()), []));
 
@@ -30,59 +30,68 @@ test('validate names the item and the problem', () => {
     [{ status: 'open' }, /status must be/], [{ platforms: ['tv'] }, /platforms must be/], [{ platforms: [] }, /platforms must be/],
     [{ recommended: 'A' }, /unknown field/], [{ options: ['only one'] }, /2–4/], [{ question: undefined }, /need a "question"/],
     [{ proposal: 3 }, /0-based index/], [{ reason: '' }, /needs a "reason"/], [{ choice: 'nope' }, /choice must be/],
-    [{ id: 'IN-06' }, /duplicate id/]
+    [{ id: 'HUB-06' }, /duplicate id/]
   ];
   for (const [change, expected] of cases) {
     const data = example();
-    Object.assign(data.items.find(i => i.id === 'IN-05'), change);
+    Object.assign(data.items.find(i => i.id === 'HUB-05'), change);
     assert.match(validate(data).join('\n'), expected);
   }
 });
 
+test('a bug needs its FS scenario before it counts as built', () => {
+  const data = example();
+  const bug = data.items.find(i => i.id === 'HUB-04');
+  delete bug.spec;
+  assert.match(validate(data).join(), /HUB-04: a bug needs its "spec"/);
+  bug.status = 'now';
+  assert.deepEqual(validate(data), []);
+});
+
 test('add continues the IDs, forces status new and skips known machine sources only', t => {
   const p = project(t);
-  const batch = JSON.stringify([{ ...request, id: 'IN-01', status: 'done' }, { ...request, title: 'Same report, second request' }]);
+  const batch = JSON.stringify([{ ...request, id: 'HUB-01', status: 'done' }, { ...request, title: 'Same report, second request' }]);
   assert.equal(p.run(['add', '-'], batch).status, 0);
-  assert.equal(p.item('IN-08').status, 'new');
-  assert.equal(p.item('IN-09').title, 'Same report, second request');
-  assert.match(p.run(['add', '-'], batch).stdout, /skipped "New one".*IN-0[89]/);
-  assert.equal(p.item('IN-10'), undefined);
-  p.run(['add', '-'], JSON.stringify([{ ...request, source: 'Chat 14 Dec' }]));
-  assert.equal(p.item('IN-10').source, 'Chat 14 Dec');
+  assert.equal(p.item('HUB-08').status, 'new');
+  assert.equal(p.item('HUB-09').title, 'Same report, second request');
+  assert.match(p.run(['add', '-'], batch).stdout, /skipped "New one".*HUB-0[89]/);
+  assert.equal(p.item('HUB-10'), undefined);
+  p.run(['add', '-'], JSON.stringify([{ ...request, source: 'Chat 14.12.' }]));
+  assert.equal(p.item('HUB-10').source, 'Chat 14.12.');
 });
 
 test('add writes nothing when one request is invalid', t => {
   const p = project(t);
   const r = p.run(['add', '-'], JSON.stringify([request, { ...request, type: 'idea' }]));
   assert.equal(r.status, 1);
-  assert.equal(p.item('IN-08'), undefined);
+  assert.equal(p.item('HUB-08'), undefined);
 });
 
 test('apply records if, when and how, and prints the brief', t => {
   const p = project(t);
-  const choice = example().items.find(i => i.id === 'IN-07').options[0];
+  const choice = example().items.find(i => i.id === 'HUB-07').options[0];
   const r = p.run(['apply', '-'], paste({
-    'IN-07': { from: 'new', status: 'now', choice, note: 'Also on ``` iPad' },
-    'IN-06': { from: 'new', status: 'new', note: 'Which export tools do this?' },
-    'IN-05': { from: 'new', status: 'now' }
+    'HUB-07': { from: 'new', status: 'now', choice, note: 'Also on ``` iPad' },
+    'HUB-06': { from: 'new', status: 'new', note: 'Which export tools do this?' },
+    'HUB-05': { from: 'new', status: 'now' }
   }));
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(p.item('IN-07').status, 'now');
-  assert.equal(p.item('IN-07').choice, choice);
-  assert.match(r.stdout, /## Refine \(1\)[\s\S]*IN-06[\s\S]*## Implement now \(2\)[\s\S]*STILL OPEN[\s\S]*ios \(acme\/trailmix-ios\)[\s\S]*Decided: Name on two lines/);
+  assert.equal(p.item('HUB-07').status, 'now');
+  assert.equal(p.item('HUB-07').choice, choice);
+  assert.match(r.stdout, /## Refine \(1\)[\s\S]*HUB-06[\s\S]*Spec: MISSING[\s\S]*## Implement now \(2\)[\s\S]*STILL OPEN[\s\S]*ios \(beispiel\/siddur-ios\)[\s\S]*Decided: Name über zwei Zeilen/);
 });
 
 test('apply skips stale decisions and says so', t => {
   const p = project(t);
   const r = p.run(['apply', '-'], paste({
-    'IN-04': { from: 'new', status: 'now' }, 'IN-05': { from: 'new', status: 'now', choice: 'Old option' },
-    'IN-99': { from: 'new', status: 'now' }, 'IN-06': { from: 'new', status: 'later' }
+    'HUB-04': { from: 'new', status: 'now' }, 'HUB-05': { from: 'new', status: 'now', choice: 'Old option' },
+    'HUB-99': { from: 'new', status: 'now' }, 'HUB-06': { from: 'new', status: 'later' }
   }));
   assert.equal(r.status, 2);
   assert.equal(r.stderr.match(/SKIPPED/g).length, 3);
-  assert.equal(p.item('IN-04').status, 'testable');
-  assert.equal(p.item('IN-05').status, 'new');
-  assert.equal(p.item('IN-06').status, 'later');
+  assert.equal(p.item('HUB-04').status, 'testable');
+  assert.equal(p.item('HUB-05').status, 'new');
+  assert.equal(p.item('HUB-06').status, 'later');
 });
 
 test('apply refuses decisions of another project', t => {
@@ -94,7 +103,7 @@ test('build embeds data and pictures safely', t => {
   const data = example();
   data.items[4].title = '</script><script>alert(1)</script> $& $1';
   const p = project(t, data);
-  fs.writeFileSync(path.join(p.dir, 'svg/IN-05.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><image href="shot.png"/></svg>');
+  fs.writeFileSync(path.join(p.dir, 'svg/HUB-05.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><image href="shot.png"/></svg>');
   assert.match(p.run(['build']).stderr, /shot\.png not found/);
   fs.writeFileSync(path.join(p.dir, 'svg/shot.png'), 'PNG');
   assert.equal(p.run(['build']).status, 0);

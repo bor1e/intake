@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Intake turns requests from any source into one page of decisions, and the decisions into an implementation brief. To use it for a project, follow [skills/intake/SKILL.md](skills/intake/SKILL.md).
+Intake turns requests for the Siddur apps (web, core, iOS, Android) into one page of decisions, and the decisions into an implementation brief. It serves this one product; do not generalise it. To use it, follow [skills/intake/SKILL.md](skills/intake/SKILL.md).
 
 ## Working on this repository
 

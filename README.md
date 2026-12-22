@@ -1,8 +1,8 @@
 # Intake
 
-**Collect app requests from anywhere, decide if, when and how on one page, and hand the decisions to your coding agent.**
+**Collect requests for the Siddur apps (web, core, iOS, Android), decide if, when and how on one page, and hand the decisions to the coding agent.**
 
-![The intake page: a request with a before/after picture and two options](docs/preview.png)
+![The German intake page: a request with a before/after picture and two options](docs/preview.png)
 
 ```text
  COLLECT             REFINE                  DECIDE                 IMPLEMENT
@@ -17,30 +17,28 @@ It is made to be used with an AI agent. The agent reads the sources, writes the 
 
 ## Start
 
-Requires Node.js 20 or newer. In your app project, create `docs/intake/intake.json`:
+Requires Node.js 20 or newer. In the core repository, create `docs/intake/intake.json`:
 
 ```json
 {
-  "project": "Trailmix",
-  "lang": "en",
-  "prefix": "IN",
+  "project": "Siddur",
   "repos": {
-    "web": "acme/trailmix-web",
-    "core": "acme/trailmix-core",
-    "ios": "acme/trailmix-ios",
-    "android": "acme/trailmix-android"
+    "web": "owner/siddur-web",
+    "core": "owner/siddur-core",
+    "ios": "owner/siddur-ios",
+    "android": "owner/siddur-android"
   },
   "items": []
 }
 ```
 
-List only the platforms you have. `lang` is `en` or `de`. Add `docs/intake/intake.html` to `.gitignore`.
+List only the platforms that exist. Add `docs/intake/intake.html` to `.gitignore`.
 
 Then copy [`skills/intake/`](skills/intake/SKILL.md) to `~/.claude/skills/` (or your agent's skill folder) and say:
 
 > Here is new feedback: … Add it to the intake and show me what is undecided.
 
-Decide on the page, click **Copy decisions**, and paste the result into the chat.
+Decide on the page, click **Entscheidungen kopieren**, and paste the result into the chat.
 
 ## Commands
 
@@ -65,6 +63,8 @@ now ──▶ testable ──▶ done                    built, then accepted by
 
 The status answers "if" and "when" together, so there is no separate priority, horizon or roadmap field. "How" is the chosen option plus your note.
 
+A bug or text error needs its scenario from the feature set (`"spec": "FS-02.1"`) before it can be `testable` or `done`. The brief says so when it is missing.
+
 ## Left out on purpose
 
 Intake replaces a much larger hub. These parts were hardly used, or something else already does the job:
@@ -74,7 +74,8 @@ Intake replaces a much larger hub. These parts were hardly used, or something el
 | Votes, roles, helper view | One person decides |
 | Priority, horizon and roadmap | `now`, `next`, `later` |
 | Event log per item | `git log -p docs/intake/intake.json` |
-| Test checklists per platform | **Works** or **Rework** with a note |
+| Test checklists per platform | **Passt** or **Nachbessern** with a note |
+| Other products, languages and ID schemes | One product, a German page, `HUB-` IDs |
 | Importers for each service | The agent reads the source; `add` takes any JSON |
 | Script that renders pictures | The agent draws the SVG |
 

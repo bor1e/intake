@@ -1,103 +1,123 @@
 {
-  "project": "Trailmix",
-  "lang": "en",
-  "prefix": "IN",
+  "project": "Siddur (Beispiel)",
   "repos": {
-    "web": "acme/trailmix-web",
-    "core": "acme/trailmix-core",
-    "ios": "acme/trailmix-ios",
-    "android": "acme/trailmix-android"
+    "web": "beispiel/siddur-web",
+    "core": "beispiel/siddur-core",
+    "ios": "beispiel/siddur-ios",
+    "android": "beispiel/siddur-android"
   },
   "items": [
     {
-      "id": "IN-01",
+      "id": "HUB-01",
       "type": "text",
       "status": "done",
-      "title": "Typo in the trail description of the Eagle Loop",
-      "desc": "\"Steap climb\" should read \"steep climb\".",
-      "platforms": ["core"],
-      "source": "E-mail 12 Dec",
+      "title": "Tippfehler in der Einleitung zum Morgengebet",
+      "desc": "„Morgengbet“ muss „Morgengebet“ heißen.",
+      "platforms": [
+        "core"
+      ],
+      "spec": "FS-01.1",
+      "source": "E-Mail 12.12.",
       "created": "2026-12-12",
       "decided": "2026-12-13"
     },
     {
-      "id": "IN-02",
+      "id": "HUB-02",
       "type": "request",
       "status": "rejected",
-      "title": "Feedback form inside the app",
-      "desc": "A form for bugs and wishes in the settings.",
-      "platforms": ["ios", "android"],
-      "source": "Chat 14 Dec",
+      "title": "Feedback-Formular in der App",
+      "desc": "Ein Formular für Fehler und Wünsche in den Einstellungen.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "source": "Chat 14.12.",
       "created": "2026-12-14",
-      "note": "The store reviews and the web form are enough.",
+      "note": "Store-Bewertungen und das Web-Formular reichen aus.",
       "decided": "2026-12-15"
     },
     {
-      "id": "IN-03",
+      "id": "HUB-03",
       "type": "request",
       "status": "later",
-      "title": "Link a trail to its public transport stop",
-      "desc": "Show the nearest bus stop and open it in the maps app.",
-      "platforms": ["web", "ios", "android"],
-      "source": "Chat 14 Dec",
+      "title": "Audio zu einzelnen Gebeten",
+      "desc": "Gebete zum Mithören anbieten.",
+      "platforms": [
+        "web",
+        "ios",
+        "android"
+      ],
+      "source": "Chat 14.12.",
       "created": "2026-12-14",
       "decided": "2026-12-15"
     },
     {
-      "id": "IN-04",
+      "id": "HUB-04",
       "type": "bug",
       "status": "testable",
-      "title": "Reading position is lost when the language changes",
-      "desc": "Switching from English to German in a long trail guide jumps back to the top.",
-      "platforms": ["ios", "android"],
-      "source": "acme/trailmix-android#22",
+      "title": "Suche findet hebräische Wörter mit Niqqud nicht",
+      "desc": "Die Suche nach „שָׁלוֹם“ liefert keinen Treffer, „שלום“ schon.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "spec": "FS-02.3",
+      "source": "beispiel/siddur-android#22",
       "created": "2026-12-16",
       "decided": "2026-12-17"
     },
     {
-      "id": "IN-05",
+      "id": "HUB-05",
       "type": "request",
       "status": "new",
-      "title": "Hide sunrise and sunset times that have passed",
-      "desc": "After sunset the widget still shows today's sunrise. A tester asks to hide times that are over.",
-      "platforms": ["ios", "android"],
+      "title": "Gebetszeiten-Widget nach Sonnenuntergang",
+      "desc": "Nach Sonnenuntergang zeigt das Widget weiter die Zeiten des Morgens.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
       "source": "testflight:demo-0005",
       "created": "2026-12-19",
-      "question": "What should the widget show after sunset?",
+      "question": "Was soll das Widget nach Sonnenuntergang zeigen?",
       "options": [
-        "Tomorrow's sunrise and sunset, marked as tomorrow",
-        "Only the times still to come today, otherwise nothing",
-        "Leave it, but grey out the times that have passed"
+        "Die Zeiten von morgen, als „morgen“ gekennzeichnet",
+        "Nur die Zeiten, die heute noch kommen",
+        "Alles stehen lassen, vergangene Zeiten ausgrauen"
       ],
       "proposal": 0,
-      "reason": "The widget is never empty, and nobody plans for a time that is over."
+      "reason": "Das Widget ist nie leer, und vergangene Zeiten braucht niemand mehr."
     },
     {
-      "id": "IN-06",
-      "type": "bug",
+      "id": "HUB-06",
+      "type": "text",
       "status": "new",
-      "title": "Elevation shows 0 m for imported GPX files",
-      "desc": "GPX files without <ele> tags show \"0 m\" instead of no value. Seen in the web upload and in both apps.",
-      "platforms": ["core"],
-      "source": "acme/trailmix-core#41",
+      "title": "Überschrift fehlt in der Umschrift",
+      "desc": "In der Umschrift steht der Abschnitt ohne Überschrift, auf Hebräisch und Deutsch ist sie da.",
+      "platforms": [
+        "core"
+      ],
+      "source": "beispiel/siddur-core#41",
       "created": "2026-12-20"
     },
     {
-      "id": "IN-07",
+      "id": "HUB-07",
       "type": "bug",
       "status": "new",
-      "title": "Small widget cuts off long trail names",
-      "desc": "On the small home screen widget the name and the distance share one line, so \"Upper Meadow Ridge Trail\" ends after \"Upper M…\".",
-      "platforms": ["ios"],
+      "title": "Kleines Widget schneidet lange Namen ab",
+      "desc": "Im kleinen Widget stehen Name und Uhrzeit in einer Zeile. Aus „Mincha Gedola (frühestens)“ wird „Mincha G…“.",
+      "platforms": [
+        "ios"
+      ],
+      "spec": "FS-03.2",
       "source": "testflight:demo-0007",
       "created": "2026-12-21",
-      "question": "How should the small widget make room for the name?",
+      "question": "Wie bekommt der Name im kleinen Widget genug Platz?",
       "options": [
-        "Name on two lines, distance below",
-        "Keep one line and shrink the font until it fits"
+        "Name über zwei Zeilen, Uhrzeit darunter",
+        "Eine Zeile behalten und die Schrift verkleinern"
       ],
       "proposal": 0,
-      "reason": "Shrunk text falls below a readable size for the longest names."
+      "reason": "Verkleinerte Schrift wird bei den längsten Namen unlesbar."
     }
   ]
 }

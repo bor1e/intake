@@ -1,7 +1,7 @@
 {
   "name": "intake",
   "version": "1.0.0",
-  "description": "Collect app requests from anywhere, decide if/when/how on one offline page, hand the decisions to your coding agent.",
+  "description": "Collect requests for the Siddur apps, decide if/when/how on one offline page, hand the decisions to the coding agent.",
   "type": "module",
   "license": "MIT",
   "engines": { "node": ">=20" },

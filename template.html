@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Intake</title>
 <style>
 :root{color-scheme:light dark;
@@ -62,31 +62,17 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
 <script>
 'use strict';
 const DATA = JSON.parse(document.getElementById('data').textContent);
-const T = {
-  en: {
-    tabs: { undecided: 'Undecided', test: 'To test', planned: 'Planned', later: 'Later', closed: 'Closed' },
-    status: { new: 'Undecided', now: 'Now', next: 'Next', later: 'Later', rejected: 'Rejected', testable: 'To test', done: 'Done' },
-    act: { now: 'Now', next: 'Next', later: 'Later', rejected: 'Reject', refine: 'Refine', done: 'Works', rework: 'Rework' },
-    type: { bug: 'Bug', request: 'Request', text: 'Text' },
-    search: 'Search', all: 'All platforms', note: 'Note', other: 'Something else (write a note)', rec: 'Recommended',
-    none: 'Nothing here.', needNote: 'Write a note first: what should change?', needHow: 'Pick an option or write a note first.',
-    count: n => n === 1 ? '1 decision' : `${n} decisions`, copy: 'Copy decisions', copied: 'Copied. Paste it into your agent chat.',
-    manual: 'Copy this text into your agent chat:', discard: 'Discard', sure: 'Discard all decisions on this page?',
-    lead: 'Apply these decisions with `intake apply`, then follow the printed brief.'
-  },
-  de: {
-    tabs: { undecided: 'Offen', test: 'Zu testen', planned: 'Geplant', later: 'Später', closed: 'Erledigt' },
-    status: { new: 'Offen', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
-    act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
-    type: { bug: 'Fehler', request: 'Wunsch', text: 'Text' },
-    search: 'Suchen', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
-    none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
-    count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
-    manual: 'Diesen Text in den Agent-Chat kopieren:', discard: 'Verwerfen', sure: 'Alle Entscheidungen auf dieser Seite verwerfen?',
-    lead: 'Diese Entscheidungen mit `intake apply` übernehmen, dann dem ausgegebenen Brief folgen.'
-  }
+const t = {
+  tabs: { undecided: 'Offen', test: 'Zu testen', planned: 'Geplant', later: 'Später', closed: 'Erledigt' },
+  status: { new: 'Offen', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
+  act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
+  type: { bug: 'Fehler', request: 'Wunsch', text: 'Text' },
+  search: 'Suchen', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
+  none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
+  count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
+  manual: 'Diesen Text in den Agent-Chat kopieren:', discard: 'Verwerfen', sure: 'Alle Entscheidungen auf dieser Seite verwerfen?',
+  lead: 'Diese Entscheidungen mit `intake apply` übernehmen, dann dem ausgegebenen Brief folgen.'
 };
-const lang = DATA.lang === 'de' ? 'de' : 'en', t = T[lang];
 const TABS = { undecided: ['new'], test: ['testable'], planned: ['now', 'next'], later: ['later'], closed: ['done', 'rejected'] };
 // action -> resulting status; refine and rework only make sense with a note
 const RESULT = { now: 'now', next: 'next', later: 'later', rejected: 'rejected', refine: 'new', done: 'done', rework: 'now' };
@@ -115,7 +101,7 @@ function visible() {
   const num = it => Number(it.id.split('-')[1]);
   return DATA.items
     .filter(it => TABS[tab].includes(it.status) && (!p || it.platforms.includes(p)) &&
-      (!q || `${it.id} ${it.title} ${it.desc} ${it.source}`.toLowerCase().includes(q)))
+      (!q || `${it.id} ${it.spec} ${it.title} ${it.desc} ${it.source}`.toLowerCase().includes(q)))
     .sort((a, b) => TABS[tab].indexOf(a.status) - TABS[tab].indexOf(b.status) || b.created.localeCompare(a.created) || num(b) - num(a));
 }
 
@@ -131,7 +117,7 @@ function card(it) {
     <span dir="auto">${esc(label)}${rec ? ` <em>${t.rec}</em>` : ''}</span></label>`;
   return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
     <summary><b dir="auto">${esc(it.title)}</b>
-      <small>${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', '))} · ${esc(it.created)}</small>
+      <small>${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', '))} · ${esc(it.created)}${it.spec ? ' · ' + esc(it.spec) : ''}</small>
       <span class="badge${d.act ? ' set' : ''}">${d.act ? '→ ' + t.act[d.act] : it.status === 'new' && it.note ? t.act.refine : t.status[it.status]}</span></summary>
     <div class="body"><p class="desc" dir="auto">${esc(it.desc)}</p>
       ${it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : ''}
@@ -194,7 +180,6 @@ $('copy').onclick = async () => {
   catch { $('out').value = text; $('dlg').showModal(); $('out').select(); }
 };
 
-document.documentElement.lang = lang;
 document.title = $('title').textContent = `Intake · ${DATA.project}`;
 $('q').placeholder = $('q').ariaLabel = t.search;
 $('plat').ariaLabel = t.all;

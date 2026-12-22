@@ -14,7 +14,7 @@ const USAGE = `intake — collect requests, decide if/when/how, hand over to imp
 
 const TYPES = ['bug', 'request', 'text'];
 const STATUSES = ['new', 'now', 'next', 'later', 'rejected', 'testable', 'done'];
-const KEYS = ['id', 'type', 'status', 'title', 'desc', 'platforms', 'source', 'created',
+const KEYS = ['id', 'type', 'status', 'title', 'desc', 'platforms', 'spec', 'source', 'created',
   'question', 'options', 'proposal', 'reason', 'choice', 'note', 'decided'];
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -39,7 +39,7 @@ export function validate(data) {
   const seen = new Set();
   data.items.forEach((it, i) => {
     const check = (ok, msg) => ok || errs.push(`${it.id || `items[${i}]`}: ${msg}`);
-    check(/^[A-Z]+-\d+$/.test(it.id), 'id must look like IN-12');
+    check(/^HUB-\d+$/.test(it.id), 'id must look like HUB-12');
     check(!seen.has(it.id), 'duplicate id');
     seen.add(it.id);
     for (const k of Object.keys(it)) check(KEYS.includes(k), `unknown field "${k}"`);
@@ -49,6 +49,10 @@ export function validate(data) {
     check(/^\d{4}-\d\d-\d\d$/.test(it.created), 'created must be YYYY-MM-DD');
     check(Array.isArray(it.platforms) && it.platforms.length && it.platforms.every(p => Object.hasOwn(data.repos, p)),
       `platforms must be a non-empty subset of ${Object.keys(data.repos).join(', ')}`);
+
+    if (it.spec !== undefined) check(/^FS-\d+\.\d+$/.test(it.spec), 'spec must look like FS-02.1');
+    // Spec-first rule: a bug or text error may not count as built without its scenario.
+    check(it.spec || it.type === 'request' || !['testable', 'done'].includes(it.status), `a ${it.type} needs its "spec" (FS-xx.y) before it is ${it.status}`);
 
     const opts = it.options ?? [];
     if (it.options !== undefined || it.question !== undefined) {
@@ -92,7 +96,7 @@ function add(dir, input) {
       console.log(`skipped "${req.title}": ${req.source} is already ${known.get(req.source)}`);
       continue;
     }
-    const id = `${data.prefix || 'IN'}-${String(++seq).padStart(2, '0')}`;
+    const id = `HUB-${String(++seq).padStart(2, '0')}`;
     data.items.push({ created: today(), ...req, id, status: 'new' });
     console.log(`added ${id} "${req.title}"`);
   }
@@ -153,6 +157,7 @@ function brief(dir) {
   const full = it => [
     `### ${it.id} · ${it.type} · ${it.title}`,
     `Where: ${it.platforms.map(p => `${p} (${repos[p]})`).join(', ')} · Source: ${it.source}`,
+    it.spec ? `Spec: ${it.spec}` : it.type !== 'request' && 'Spec: MISSING — link or add the FS-xx.y scenario first',
     '', quote(it.desc), '',
     it.question && `Question: ${it.question}`,
     it.choice ? `Decided: ${it.choice}`
