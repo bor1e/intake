@@ -71,7 +71,7 @@ const t = {
   status: { new: 'Offen', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
   act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
-  search: 'Suchen', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
+  search: 'Suchen', issue: 'Issue', noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
   result: 'Umgesetzt, bitte prüfen', resultDone: 'Umgesetzt', post: 'Bild nach der Umsetzung', pre: 'Bild von vor der Umsetzung',
   none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
   count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
@@ -109,10 +109,10 @@ let openId = null;
 
 function visible() {
   const q = $('q').value.trim().toLowerCase(), p = $('plat').value;
-  const num = it => Number(it.id.split('-')[1]);
+  const num = it => Number(it.id.slice(1));
   return DATA.items
     .filter(it => TABS[tab].includes(it.status) && (!p || it.platforms.includes(p)) &&
-      (!q || `${it.id} ${it.spec} ${it.title} ${it.desc} ${it.result ?? ''} ${it.source}`.toLowerCase().includes(q)))
+      (!q || `${it.id} ${it.title} ${it.desc} ${it.result ?? ''} ${it.source}`.toLowerCase().includes(q)))
     .sort((a, b) => TABS[tab].indexOf(a.status) - TABS[tab].indexOf(b.status) || b.created.localeCompare(a.created) || num(b) - num(a));
 }
 
@@ -129,7 +129,7 @@ function card(it) {
   const pic = it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : '';
   return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
     <summary><b dir="auto">${esc(it.title)}</b>
-      <small>${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', '))} · ${esc(it.created)}${it.spec ? ' · ' + esc(it.spec) : ''}</small>
+      <small>${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}</small>
       <span class="badge${d.act ? ' set' : ''}">${d.act ? '→ ' + t.act[d.act] : it.status === 'new' && it.note ? t.act.refine : t.status[it.status]}</span></summary>
     <div class="body">
       ${it.result ? `<div class="result" dir="auto"><b>${it.status === 'testable' ? t.result : t.resultDone}</b>${esc(it.result)}</div>` : ''}
@@ -142,7 +142,7 @@ function card(it) {
       <label>${t.note}<textarea dir="auto">${esc(d.note)}</textarea></label>
       <div class="acts">${actionsFor(it).map(a => `<button data-act="${a}" aria-pressed="${d.act === a}">${t.act[a]}</button>`).join('')}</div>
       <p class="hint" role="alert"></p>
-      <div class="dim">${sourceHtml(it.source)}</div></div></details>`;
+      <div class="dim"><a href="${esc(it.url)}" target="_blank" rel="noopener">${t.issue} ${esc(it.id)}</a> · ${sourceHtml(it.source)}</div></div></details>`;
 }
 
 function render() {

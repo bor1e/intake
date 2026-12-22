@@ -1,10 +1,10 @@
 # Agent Instructions
 
-Intake turns requests for the Siddur apps (web, core, iOS, Android) into one page of decisions, and the decisions into an implementation brief. It serves this one product; do not generalise it. To use it, follow [skills/intake/SKILL.md](skills/intake/SKILL.md).
+Intake organises the GitHub issues of the Siddur apps (web, core, iOS, Android): one page of decisions, and an implementation brief from them. It serves this one product; do not generalise it. To use it, follow [skills/intake/SKILL.md](skills/intake/SKILL.md).
 
 ## Working on this repository
 
-- `intake.mjs` is the whole CLI, `template.html` the whole page, `example/` the demo data with its built page. Test with `node --test`. After changing the template or the demo data, run `node intake.mjs build example`.
+- `intake.mjs` is the whole CLI, `template.html` the whole page, `example/` the demo data (saved issues) with its built page. Test with `node --test`; the tests use `test/fake-gh.txt` and must never reach GitHub. After changing the template or the demo data, run `node intake.mjs build example`.
 - `validate()` in `intake.mjs` defines the data format. There is no second schema to keep in sync.
 - Before adding anything, stop at the first line that is true:
   1. It is not needed yet: leave it out.

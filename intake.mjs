@@ -1,24 +1,30 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const USAGE = `intake — collect requests, decide if/when/how, hand over to implementation
+const USAGE = `intake — organise GitHub issues: collect, decide if/when/how, hand over to implementation
 
-  intake add   <requests.json|-> [dir]   append new requests (assigns IDs, skips known sources)
-  intake build [dir]                     validate and write <dir>/intake.html
-  intake apply <decisions.txt|-> [dir]   write copied decisions back, then print the brief
-  intake brief [dir]                     print what to refine and what to implement now
+  intake add    <requests.json|-> [dir]   create one issue per request (skips known sources)
+  intake update <changes.json|-> [dir]    refine issues or mark them testable: [{ "id": "#12", … }]
+  intake build  [dir]                     load the issues and write <dir>/intake.html
+  intake apply  <decisions.txt|-> [dir]   write copied decisions to the issues, then print the brief
+  intake brief  [dir]                     print what to refine and what to implement now
 
-  dir holds intake.json and svg/ (default: docs/intake); "-" reads stdin`;
+  dir holds intake.json (settings) and svg/ (default: docs/intake); "-" reads stdin.
+  Needs the GitHub CLI "gh", logged in with access to the issues.`;
 
-const TYPES = ['bug', 'request', 'text', 'rule'];
 const STATUSES = ['new', 'now', 'next', 'later', 'rejected', 'testable', 'done'];
-const KEYS = ['id', 'type', 'status', 'title', 'desc', 'platforms', 'spec', 'source', 'created',
-  'question', 'options', 'proposal', 'reason', 'choice', 'note', 'decided', 'result'];
+const TYPE_LABEL = { bug: 'bug', request: 'enhancement', text: 'text', rule: 'rule' };
+const TYPES = Object.keys(TYPE_LABEL);
+const OPEN_LABELS = ['now', 'next', 'later', 'testable'].map(s => `intake:${s}`);
+// What the ```intake block of an issue holds. Everything else is the issue itself: title, text, labels, open or closed.
+const BLOCK = ['source', 'question', 'options', 'proposal', 'reason', 'choice', 'note', 'result'];
+const KEYS = ['id', 'type', 'status', 'title', 'desc', 'platforms', 'created', 'url', ...BLOCK];
 
-const today = () => new Date().toISOString().slice(0, 10);
 const isText = v => typeof v === 'string' && v.trim() !== '';
+const isMachine = source => /^\S+[:#]\S+$/.test(source); // testflight:abc, owner/repo#12
 
 function fail(...lines) {
   for (const l of lines) console.error(`ERROR: ${l}`);
@@ -31,89 +37,184 @@ function parse(text, label) {
 
 const readInput = file => fs.readFileSync(file === '-' ? 0 : file, 'utf8');
 
-export function validate(data) {
-  if (!data || !isText(data.project)) return ['"project" is missing'];
-  if (!data.repos || !Object.keys(data.repos).length) return ['"repos" must map each platform to its repository'];
-  if (!Array.isArray(data.items)) return ['"items" must be an array'];
+// Returns the problems of one item. Used on everything read from GitHub and everything written to it.
+export function validate(it, repos) {
   const errs = [];
-  const seen = new Set();
-  data.items.forEach((it, i) => {
-    const check = (ok, msg) => ok || errs.push(`${it.id || `items[${i}]`}: ${msg}`);
-    check(/^HUB-\d+$/.test(it.id), 'id must look like HUB-12');
-    check(!seen.has(it.id), 'duplicate id');
-    seen.add(it.id);
-    for (const k of Object.keys(it)) check(KEYS.includes(k), `unknown field "${k}"`);
-    for (const k of ['title', 'desc', 'source']) check(isText(it[k]), `"${k}" is missing`);
-    check(TYPES.includes(it.type), `type must be one of ${TYPES.join(', ')}`);
-    check(STATUSES.includes(it.status), `status must be one of ${STATUSES.join(', ')}`);
-    check(/^\d{4}-\d\d-\d\d$/.test(it.created), 'created must be YYYY-MM-DD');
-    check(Array.isArray(it.platforms) && it.platforms.length && it.platforms.every(p => Object.hasOwn(data.repos, p)),
-      `platforms must be a non-empty subset of ${Object.keys(data.repos).join(', ')}`);
+  const check = (ok, msg) => ok || errs.push(`${it.id ?? `"${it.title}"`}: ${msg}`);
+  for (const k of Object.keys(it)) check(KEYS.includes(k), `unknown field "${k}"`);
+  for (const k of ['title', 'source']) check(isText(it[k]), `"${k}" is missing`);
+  check(typeof it.desc === 'string', '"desc" must be text');
+  check(TYPES.includes(it.type), `type must be one of ${TYPES.join(', ')}`);
+  check(STATUSES.includes(it.status), `status must be one of ${STATUSES.join(', ')}`);
+  check(Array.isArray(it.platforms) && it.platforms.every(p => Object.hasOwn(repos, p)), `platforms must be a subset of ${Object.keys(repos).join(', ')}`);
+  for (const k of ['question', 'reason', 'choice', 'note', 'result']) check(it[k] === undefined || isText(it[k]), `"${k}" must be text`);
 
-    if (it.spec !== undefined) check(/^FS-\d+\.\d+$/.test(it.spec), 'spec must look like FS-02.1');
-    // Spec-first rule: a bug or text error may not count as built without its scenario.
-    check(it.spec || it.type === 'request' || !['testable', 'done'].includes(it.status), `a ${it.type} needs its "spec" (FS-xx.y) before it is ${it.status}`);
+  // Nobody can accept a fix without knowing what was done and what to try.
+  check(it.result || it.status !== 'testable', 'needs a "result" before it is testable: what changed, where to try it, 1–3 things to check, tests run');
 
-    // Nobody can accept a fix without knowing what was done and what to try.
-    check(isText(it.result) || (it.status !== 'testable' && it.result === undefined),
-      'needs a "result" before it is testable: what changed, where to try it, 1–3 things to check, tests run');
+  // One case is an anecdote. A rule cites two issues or scenarios, or comes from the user directly.
+  check(it.type !== 'rule' || /^Entscheidung/.test(it.source) || new Set(String(it.desc).match(/#\d+|\bFS-\d+\.\d+/g)).size >= 2,
+    'a rule must cite at least two issues or scenarios (#12, FS-xx.y) in "desc", or have the source "Entscheidung <date>"');
 
-    // One case is an anecdote. A general rule has to cite at least two requests or scenarios.
-    check(it.type !== 'rule' || new Set(String(it.desc).match(/\b(HUB-\d+|FS-\d+\.\d+)\b/g)).size >= 2,
-      'a rule must cite at least two requests or scenarios (HUB-xx, FS-xx.y) in "desc"');
-
-    const opts = it.options ?? [];
-    if (it.options !== undefined || it.question !== undefined) {
-      check(isText(it.question), 'options need a "question"');
-      check(Array.isArray(opts) && opts.length >= 2 && opts.length <= 4 && opts.every(isText) && new Set(opts).size === opts.length,
-        'a question needs 2–4 distinct options');
-    }
-    if (it.proposal != null) {
-      check(Number.isInteger(it.proposal) && it.proposal >= 0 && it.proposal < opts.length, 'proposal must be the 0-based index of an option');
-      check(isText(it.reason), 'a proposal needs a "reason"');
-    }
-    if (it.choice !== undefined) check(opts.includes(it.choice), 'choice must be the text of one of the options');
-  });
+  const opts = Array.isArray(it.options) ? it.options : [];
+  if (it.options !== undefined || it.question !== undefined) {
+    check(isText(it.question), 'options need a "question"');
+    check(opts.length >= 2 && opts.length <= 4 && opts.every(isText) && new Set(opts).size === opts.length, 'a question needs 2–4 distinct options');
+  }
+  if (it.proposal !== undefined) {
+    check(Number.isInteger(it.proposal) && it.proposal >= 0 && it.proposal < opts.length, 'proposal must be the 0-based index of an option');
+    check(isText(it.reason), 'a proposal needs a "reason"');
+  }
+  if (it.choice !== undefined) check(opts.includes(it.choice), 'choice must be the text of one of the options');
   return errs;
+}
+
+// Stricter for what the agent writes: a place to fix it, and no contact data in an issue, whose history stays visible.
+function validateInput(it, repos) {
+  const errs = validate(it, repos);
+  const add = msg => errs.push(`${it.id ?? `"${it.title}"`}: ${msg}`);
+  if (!isText(it.desc)) add('"desc" is missing');
+  if (!it.platforms?.length) add('platforms must not be empty');
+  if (/[\w.+-]+@[\w-]+\.\w/.test(JSON.stringify(it))) add('contains an e-mail address; name the reporter as "Joshua F."');
+  return errs;
+}
+
+function gh(args, input) {
+  try {
+    return execFileSync('gh', args, { input, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] });
+  } catch (e) {
+    return fail(e.code === 'ENOENT' ? 'the GitHub CLI "gh" is not installed (https://cli.github.com)' : `gh ${args.slice(0, 3).join(' ')}: ${(e.stderr || e.message).trim()}`);
+  }
+}
+
+const FENCE = /^```intake[ \t]*\n([\s\S]*?)\n```[ \t]*$/gm;
+
+export function fromIssue(issue, repos) {
+  const labels = issue.labels.map(l => l.name);
+  const body = (issue.body ?? '').replace(/\r\n/g, '\n');
+  const closed = issue.state === 'CLOSED';
+  const label = OPEN_LABELS.find(l => labels.includes(l))?.slice('intake:'.length);
+  const base = {
+    id: `#${issue.number}`,
+    type: ['rule', 'text', 'bug'].find(k => labels.includes(TYPE_LABEL[k])) ?? 'request',
+    // Accepting or rejecting removes the label. A closed issue that still has one was closed past the user.
+    status: label ?? (!closed ? 'new' : issue.stateReason === 'NOT_PLANNED' || issue.stateReason === 'DUPLICATE' ? 'rejected' : 'done'),
+    title: issue.title,
+    desc: body.trim(),
+    platforms: Object.keys(repos).filter(p => labels.includes(p)),
+    created: issue.createdAt.slice(0, 10),
+    url: issue.url,
+    source: `GitHub: ${issue.author?.login ?? 'unbekannt'}`
+  };
+  const meta = { labels, closed, item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
+  const block = [...body.matchAll(FENCE)].at(-1);
+  if (!block) return meta;
+  let fields;
+  try { fields = JSON.parse(block[1]); } catch (e) { return { ...meta, unreadable: true, problem: `the intake block is not valid JSON: ${e.message}` }; }
+  const unknown = Object.keys(fields ?? {}).filter(k => !BLOCK.includes(k));
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields) || unknown.length) {
+    return { ...meta, unreadable: true, problem: `the intake block has unknown content ${unknown.join(', ')}` };
+  }
+  const full = { ...base, ...fields, desc: (body.slice(0, block.index) + body.slice(block.index + block[0].length)).trim() };
+  const errs = validate(full, repos);
+  // An invalid issue is shown as plain text, so that one bad edit does not take the whole page down.
+  return errs.length ? { ...meta, invalid: full, problem: errs.join('; ') } : { ...meta, item: full };
+}
+
+export function toBody(it) {
+  const fields = Object.fromEntries(BLOCK.filter(k => it[k] !== undefined).map(k => [k, it[k]]));
+  return `${it.desc.trim()}\n\n\`\`\`intake\n${JSON.stringify(fields, null, 2)}\n\`\`\`\n`;
 }
 
 function load(dir) {
   const file = path.join(dir, 'intake.json');
-  if (!fs.existsSync(file)) fail(`${file} not found — start from example/intake.json`);
-  const data = parse(fs.readFileSync(file, 'utf8'), file);
-  const errs = validate(data);
-  if (errs.length) fail(...errs);
-  return data;
+  if (!fs.existsSync(file)) fail(`${file} not found — see "Start" in the README`);
+  const config = parse(fs.readFileSync(file, 'utf8'), file);
+  if (config.items) fail(`${file} still holds requests. They live in GitHub issues now — see "Moving from intake.json" in the README`);
+  if (!isText(config.project)) fail('"project" is missing');
+  if (!/^[\w.-]+\/[\w.-]+$/.test(config.repo)) fail('"repo" must name the repository that holds the issues (owner/name)');
+  if (!config.repos || !Object.keys(config.repos).length) fail('"repos" must map each platform to its repository');
+  // The example comes with saved issues, so it works without GitHub.
+  const saved = path.join(dir, 'issues.json');
+  const demo = fs.existsSync(saved);
+  const limit = 5000;
+  const issues = parse(demo ? fs.readFileSync(saved, 'utf8') : gh(['issue', 'list', '-R', config.repo, '--state', 'all', '--limit', String(limit),
+    '--json', 'number,title,body,labels,state,stateReason,createdAt,author,url']), 'issue list');
+  if (issues.length === limit) fail(`more than ${limit} issues; the list would be incomplete`);
+  const entries = issues.sort((a, b) => a.number - b.number).map(i => fromIssue(i, config.repos));
+  for (const e of entries) if (e.problem) console.error(`CHECK ${e.item.id}: ${e.problem}`);
+  return { ...config, demo, entries, items: entries.map(e => e.item) };
 }
 
-function save(dir, data) {
-  const errs = validate(data);
-  if (errs.length) fail(...errs, 'nothing was written');
-  fs.writeFileSync(path.join(dir, 'intake.json'), JSON.stringify(data, null, 2) + '\n');
+const wantedLabels = it => [TYPE_LABEL[it.type], ...it.platforms, ...OPEN_LABELS.filter(l => l === `intake:${it.status}`)];
+
+function prepareWrite({ repo, repos, demo }) {
+  if (demo) fail('the example is read-only');
+  const have = parse(gh(['label', 'list', '-R', repo, '--limit', '1000', '--json', 'name']), 'label list').map(l => l.name);
+  for (const l of [...Object.values(TYPE_LABEL), ...Object.keys(repos), ...OPEN_LABELS]) if (!have.includes(l)) gh(['label', 'create', l, '-R', repo]);
+}
+
+// Order matters: if a step fails, the issue keeps its label and shows up as CHECK instead of looking undecided.
+function write({ repo, repos }, entry, it, comment) {
+  const nr = it.id.slice(1);
+  const wanted = wantedLabels(it);
+  const managed = [...Object.values(TYPE_LABEL), ...Object.keys(repos), ...OPEN_LABELS];
+  const close = ['done', 'rejected'].includes(it.status);
+  if (close && !entry.closed) gh(['issue', 'close', nr, '-R', repo, '--reason', it.status === 'done' ? 'completed' : 'not planned']);
+  gh(['issue', 'edit', nr, '-R', repo, `--title=${it.title}`, '--body-file', '-',
+    ...wanted.filter(l => !entry.labels.includes(l)).flatMap(l => ['--add-label', l]),
+    ...entry.labels.filter(l => managed.includes(l) && !wanted.includes(l)).flatMap(l => ['--remove-label', l])], toBody(it));
+  if (!close && entry.closed) gh(['issue', 'reopen', nr, '-R', repo]);
+  if (comment) gh(['issue', 'comment', nr, '-R', repo, '--body-file', '-'], comment);
 }
 
 function add(dir, input) {
   const data = load(dir);
   const incoming = parse(input, 'input');
   if (!Array.isArray(incoming)) fail('input must be a JSON array of requests');
-  // Only machine references (testflight:abc, owner/repo#12) identify a request; "WhatsApp 21 Dec" may bring many.
-  const known = new Map(data.items.filter(i => /^\S+[:#]\S+$/.test(i.source)).map(i => [i.source, i.id]));
-  let seq = Math.max(0, ...data.items.map(i => Number(i.id.split('-')[1])));
-  for (const req of incoming) {
-    if (known.has(req.source)) {
-      console.log(`skipped "${req.title}": ${req.source} is already ${known.get(req.source)}`);
-      continue;
-    }
-    const id = `HUB-${String(++seq).padStart(2, '0')}`;
-    data.items.push({ created: today(), ...req, id, status: 'new' });
-    console.log(`added ${id} "${req.title}"`);
+  // Only machine references identify a request; "Chat 21.12." may bring many. "known" holds sources from before the move to GitHub.
+  const known = new Map((data.known ?? []).map(s => [s, 'known']));
+  for (const e of data.entries) { const s = (e.invalid ?? e.item).source; if (isMachine(s)) known.set(s, e.item.id); }
+  const fresh = [];
+  for (const { id, status, choice, ...req } of incoming) {
+    if (known.has(req.source)) console.log(`skipped "${req.title}": ${req.source} is already ${known.get(req.source)}`);
+    else fresh.push({ ...req, status: 'new' });
   }
-  save(dir, data);
+  const errs = fresh.flatMap(it => validateInput(it, data.repos));
+  if (errs.length) fail(...errs, 'nothing was created');
+  if (fresh.length) prepareWrite(data);
+  for (const it of fresh) {
+    const url = gh(['issue', 'create', '-R', data.repo, `--title=${it.title}`, '--body-file', '-', ...wantedLabels(it).flatMap(l => ['--label', l])], toBody(it)).trim();
+    it.id = `#${url.split('/').pop()}`;
+    console.log(`added ${it.id} "${it.title}" ${url}`);
+  }
   console.log('\nBig picture: which general rule is behind the last 10 requests? (SKILL.md, step 3)');
-  for (const i of data.items.filter(i => i.type !== 'rule').slice(-10)) console.log(`  ${i.id} ${i.spec ?? 'no spec'} ${i.title}`);
+  for (const i of [...data.items, ...fresh].filter(i => i.type !== 'rule').slice(-10)) console.log(`  ${i.id} ${i.title}`);
 }
 
-const svgPath = (dir, id) => path.join(dir, 'svg', `${id}.svg`);
+function update(dir, input) {
+  const data = load(dir);
+  const changes = parse(input, 'input');
+  if (!Array.isArray(changes)) fail('input must be a JSON array of changes');
+  const errs = [];
+  const planned = changes.map(({ id, ...change }) => {
+    const entry = data.entries.find(e => e.item.id === id);
+    if (!entry) { errs.push(`${id}: unknown issue`); return null; }
+    if (entry.unreadable) { errs.push(`${id}: ${entry.problem}; repair it on GitHub first`); return null; }
+    const old = entry.invalid ?? entry.item;
+    if ('choice' in change) errs.push(`${id}: only the user sets "choice"`);
+    if (change.status !== undefined && !(change.status === 'testable' && ['now', 'testable'].includes(old.status))) errs.push(`${id}: only "now" can become "testable" here; all else is the user's decision`);
+    const it = { ...old, ...change };
+    for (const k of BLOCK) if (it[k] === null) delete it[k];
+    errs.push(...validateInput(it, data.repos));
+    return { entry, it, comment: it.result && it.result !== old.result ? `**Umgesetzt, bitte prüfen**\n\n${it.result}` : '' };
+  });
+  if (errs.length) fail(...errs, 'nothing was changed');
+  prepareWrite(data);
+  for (const { entry, it, comment } of planned) { write(data, entry, it, comment); console.log(`updated ${it.id} "${it.title}"`); }
+}
+
+const svgPath = (dir, id) => path.join(dir, 'svg', `${id.replace('#', '')}.svg`);
 const postPath = (dir, id) => svgPath(dir, `${id}-post`);
 
 // An SVG shown through <img> cannot load files, so screenshots next to it are embedded here.
@@ -128,8 +229,8 @@ function svgDataUri(file) {
 }
 
 function build(dir) {
-  const data = load(dir);
-  const items = data.items.map(it => {
+  const { project, repos, items: all } = load(dir);
+  const items = all.map(it => {
     const post = it.status === 'testable' && fs.existsSync(postPath(dir, it.id));
     const file = post ? postPath(dir, it.id) : svgPath(dir, it.id);
     if (post && !/<image\b/.test(fs.readFileSync(file, 'utf8'))) fail(`${file} must contain a real screenshot, not only a drawing`);
@@ -137,7 +238,7 @@ function build(dir) {
     const show = !['rejected', 'done'].includes(it.status) && fs.existsSync(file);
     return show ? { ...it, svg: svgDataUri(file), post } : it;
   });
-  const json = JSON.stringify({ ...data, items }).replace(/</g, '\\u003c');
+  const json = JSON.stringify({ project, repos, items }).replace(/</g, '\\u003c');
   const template = fs.readFileSync(fileURLToPath(new URL('template.html', import.meta.url)), 'utf8');
   const out = path.join(dir, 'intake.html');
   fs.writeFileSync(out, template.replace('__DATA__', () => json));
@@ -145,33 +246,43 @@ function build(dir) {
   console.log(`Built ${out}: ${open} undecided of ${items.length}`);
 }
 
+function decisionComment(from, it) {
+  const name = { now: from === 'testable' || from === 'done' ? 'Nachbessern' : 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', new: 'Überarbeiten', done: 'Passt' }[it.status];
+  return [`**Entscheidung: ${name}**`, it.choice && `Option: ${it.choice}`, it.note && `Notiz: ${it.note}`].filter(Boolean).join('\n\n');
+}
+
 function apply(dir, input) {
   const data = load(dir);
   const patch = parse(input.match(/```json\s*\n([\s\S]*?)\n```/)?.[1] ?? input, 'decisions');
   if (patch.project !== data.project) fail(`decisions are for "${patch.project}", not "${data.project}"`);
+  const allowed = STATUSES.filter(s => s !== 'testable');
+  const planned = [];
   for (const [id, d] of Object.entries(patch.decisions ?? {})) {
-    const it = data.items.find(i => i.id === id);
-    const stale = !it ? 'unknown id'
+    const entry = data.entries.find(e => e.item.id === id);
+    const it = entry?.item;
+    const stale = !it ? 'unknown issue'
+      : entry.unreadable || entry.invalid ? entry.problem
       : it.status !== d.from ? `is "${it.status}" by now, was "${d.from}" on the page`
       : d.choice && !it.options?.includes(d.choice) ? 'its options have changed since'
+      : !allowed.includes(d.status) ? `"${d.status}" is not a decision`
       : '';
     if (stale) { console.error(`SKIPPED ${id}: ${stale}`); process.exitCode = 2; continue; }
-    Object.assign(it, { status: d.status, choice: d.choice || undefined, note: d.note || undefined, decided: today() });
-    if (d.status !== 'done') delete it.result; // a rework needs a new check, not the old one
-    for (const k of ['choice', 'note']) if (it[k] === undefined) delete it[k];
+    const next = { ...it, status: d.status, choice: d.choice || undefined, note: d.note || undefined };
+    if (d.status !== 'done') delete next.result; // a rework needs a new check, not the old one
+    planned.push([entry, next, decisionComment(d.from, next)]);
   }
-  save(dir, data);
-  brief(dir);
+  if (planned.length) prepareWrite(data);
+  for (const [entry, next, comment] of planned) { write(data, entry, next, comment); Object.assign(entry, { item: next }); }
+  brief(dir, { ...data, items: data.entries.map(e => e.item) });
 }
 
-function brief(dir) {
-  const { project, repos, items } = load(dir);
+function brief(dir, { project, repos, items } = load(dir)) {
   const by = status => items.filter(i => i.status === status);
   const quote = s => s.replace(/^/gm, '> ');
   const full = it => [
     `### ${it.id} · ${it.type} · ${it.title}`,
-    `Where: ${it.platforms.map(p => `${p} (${repos[p]})`).join(', ')} · Source: ${it.source}`,
-    it.spec ? `Spec: ${it.spec}` : it.type !== 'request' && 'Spec: MISSING — link or add the FS-xx.y scenario first',
+    `Where: ${it.platforms.map(p => `${p} (${repos[p]})`).join(', ') || 'MISSING — set "platforms" first'} · Source: ${it.source}`,
+    it.url,
     '', quote(it.desc), '',
     it.question && `Question: ${it.question}`,
     it.choice ? `Decided: ${it.choice}`
@@ -198,12 +309,13 @@ function brief(dir) {
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [cmd, ...args] = process.argv.slice(2);
-  const takesInput = { add, apply }[cmd];
+  const takesInput = { add, update, apply }[cmd];
   const run = takesInput ?? { build, brief }[cmd];
   if (!run || (takesInput && !args[0])) {
     console.log(USAGE);
     process.exit(cmd && !['-h', '--help'].includes(cmd) ? 1 : 0);
   }
   const input = takesInput && readInput(args.shift());
-  run(args[0] ?? 'docs/intake', input);
+  if (takesInput) run(args[0] ?? 'docs/intake', input);
+  else run(args[0] ?? 'docs/intake');
 }

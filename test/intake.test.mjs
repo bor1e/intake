@@ -4,156 +4,217 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { validate } from '../intake.mjs';
+import { validate, fromIssue, toBody } from '../intake.mjs';
 
-const root = path.resolve(import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname), '..');
-const example = () => JSON.parse(fs.readFileSync(path.join(root, 'example/intake.json'), 'utf8'));
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const json = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+const config = () => json('example/intake.json');
+const issues = () => json('example/issues.json');
+const item = nr => fromIssue(issues().find(i => i.number === nr), config().repos).item;
 
-function project(t, data = example()) {
+function project(t, { list = issues(), settings = config(), labels = ['bug', 'enhancement'] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'intake-'));
   t.after(() => fs.rmSync(dir, { recursive: true }));
   fs.mkdirSync(path.join(dir, 'svg'));
-  fs.writeFileSync(path.join(dir, 'intake.json'), JSON.stringify(data));
+  fs.mkdirSync(path.join(dir, 'bin'));
+  fs.copyFileSync(path.join(root, 'test/fake-gh.txt'), path.join(dir, 'bin/gh.mjs'));
+  fs.writeFileSync(path.join(dir, 'bin/gh'), `#!/bin/sh\nexec "${process.execPath}" "${dir}/bin/gh.mjs" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'intake.json'), JSON.stringify(settings));
+  const file = path.join(dir, 'db.json');
+  const all = [...new Set([...labels, ...list.flatMap(i => i.labels.map(l => l.name))])];
+  fs.writeFileSync(file, JSON.stringify({ issues: list, labels: all }));
+  const db = () => JSON.parse(fs.readFileSync(file, 'utf8'));
   return {
-    dir,
-    run: (args, input) => spawnSync(process.execPath, [path.join(root, 'intake.mjs'), ...args, dir], { input, encoding: 'utf8' }),
-    item: id => JSON.parse(fs.readFileSync(path.join(dir, 'intake.json'), 'utf8')).items.find(i => i.id === id)
+    dir, db,
+    change: f => { const d = db(); f(d); fs.writeFileSync(file, JSON.stringify(d)); },
+    run: (args, input) => spawnSync(process.execPath, [path.join(root, 'intake.mjs'), ...args, dir],
+      { input: typeof input === 'object' ? JSON.stringify(input) : input, encoding: 'utf8', env: { ...process.env, FAKE_GH: file, PATH: `${dir}/bin${path.delimiter}${process.env.PATH}` } }),
+    issue: nr => db().issues.find(i => i.number === nr),
+    item: nr => fromIssue(db().issues.find(i => i.number === nr), settings.repos).item,
+    page: () => JSON.parse(fs.readFileSync(path.join(dir, 'intake.html'), 'utf8').match(/id="data">(.*?)<\/script>/)[1])
   };
 }
 const paste = decisions => 'Some text\n\n```json\n' + JSON.stringify({ project: 'Siddur (Beispiel)', decisions }, null, 2) + '\n```\n';
-const request = { type: 'bug', title: 'New one', desc: 'Broken.', platforms: ['web'], source: 'beispiel/siddur-web#7' };
+const request = { type: 'bug', title: 'New one', desc: 'Broken.', platforms: ['web'], source: 'testflight:new-1' };
+const labels = i => i.labels.map(l => l.name).sort();
 
-test('the example is valid', () => assert.deepEqual(validate(example()), []));
-
-test('the committed example page is up to date', t => {
-  const p = project(t);
-  fs.cpSync(path.join(root, 'example/svg'), path.join(p.dir, 'svg'), { recursive: true });
-  assert.equal(p.run(['build']).status, 0);
-  const page = dir => fs.readFileSync(path.join(dir, 'intake.html'), 'utf8');
-  assert.ok(page(p.dir) === page(path.join(root, 'example')), 'run: node intake.mjs build example');
+test('the example is valid', () => {
+  for (const i of issues()) assert.equal(fromIssue(i, config().repos).problem, '', i.title);
 });
 
-test('validate names the item and the problem', () => {
+test('the committed example page is up to date, and the example is read-only', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'intake-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  fs.cpSync(path.join(root, 'example'), dir, { recursive: true });
+  const run = (...args) => spawnSync(process.execPath, [path.join(root, 'intake.mjs'), ...args, dir], { input: JSON.stringify([request]), encoding: 'utf8' });
+  assert.equal(run('build').status, 0);
+  assert.ok(fs.readFileSync(path.join(dir, 'intake.html'), 'utf8') === fs.readFileSync(path.join(root, 'example/intake.html'), 'utf8'), 'run: node intake.mjs build example');
+  assert.match(run('add', '-').stderr, /read-only/);
+});
+
+test('validate names the problem', () => {
   const cases = [
-    [{ status: 'open' }, /status must be/], [{ platforms: ['tv'] }, /platforms must be/], [{ platforms: [] }, /platforms must be/],
-    [{ recommended: 'A' }, /unknown field/], [{ options: ['only one'] }, /2–4/], [{ question: undefined }, /need a "question"/],
-    [{ proposal: 3 }, /0-based index/], [{ reason: '' }, /needs a "reason"/], [{ choice: 'nope' }, /choice must be/],
-    [{ id: 'HUB-06' }, /duplicate id/]
+    [{ status: 'open' }, /status must be/], [{ platforms: ['tv'] }, /platforms must be/], [{ spec: 'FS-01.1' }, /unknown field/],
+    [{ options: ['only one'] }, /2–4/], [{ options: 'text' }, /2–4/], [{ question: undefined }, /need a "question"/],
+    [{ proposal: 3 }, /0-based index/], [{ reason: undefined }, /needs a "reason"/], [{ choice: 'nope' }, /choice must be/],
+    [{ status: 'testable' }, /needs a "result"/], [{ note: 5 }, /"note" must be text/]
   ];
-  for (const [change, expected] of cases) {
-    const data = example();
-    Object.assign(data.items.find(i => i.id === 'HUB-05'), change);
-    assert.match(validate(data).join('\n'), expected);
+  for (const [change, expected] of cases) assert.match(validate({ ...item(5), ...change }, config().repos).join('\n'), expected);
+});
+
+test('a rule cites two cases or comes from the user', () => {
+  const rule = { ...item(8), desc: 'Nur aus #4, und nochmal #4.' };
+  assert.match(validate(rule, config().repos).join(), /#8: a rule must cite at least two/);
+  assert.deepEqual(validate({ ...rule, source: 'Entscheidung 22.12.' }, config().repos), []);
+});
+
+test('an item survives the way to GitHub and back, also after an edit in the browser', () => {
+  const it = { ...item(5), desc: 'Text mit ``` und\n```json\n{}\n```\nEnde', note: 'Zeile 1\n```intake\nZeile 2\n```' };
+  const issue = { ...issues().find(i => i.number === 5), body: toBody(it) };
+  assert.deepEqual(fromIssue(issue, config().repos).item, it);
+  assert.deepEqual(fromIssue({ ...issue, body: issue.body.replace(/\n/g, '\r\n') + 'Nachtrag' }, config().repos).item, { ...it, desc: it.desc + '\n\n\nNachtrag' });
+});
+
+test('an issue somebody wrote on GitHub is an undecided request', () => {
+  assert.deepEqual(item(9), {
+    id: '#9', type: 'bug', status: 'new', title: 'Kopfleiste verdeckt die erste Zeile', desc: 'Beim Öffnen eines Gebets liegt die Kopfleiste über der ersten Zeile.',
+    platforms: [], created: '2026-12-21', url: 'https://github.com/beispiel/siddur-core/issues/9', source: 'GitHub: mitarbeiter'
+  });
+});
+
+test('a broken issue is reported, shown as text and never overwritten', t => {
+  const p = project(t);
+  p.change(d => {
+    d.issues[4].body = 'Text\n\n```intake\n{ "source": \n```';
+    d.issues[6].body = d.issues[6].body.replace('"proposal": 0', '"proposal": 9');
+  });
+  const before = p.issue(5).body;
+  const r = p.run(['build']);
+  assert.equal(r.status, 0);
+  assert.match(r.stderr, /CHECK #5: .*not valid JSON[\s\S]*CHECK #7: .*0-based index/);
+  assert.equal(p.page().items.length, 9);
+  assert.equal(p.page().items[6].options, undefined);
+  assert.equal(p.run(['apply', '-'], paste({ '#5': { from: 'new', status: 'later' }, '#7': { from: 'new', status: 'later' } })).status, 2);
+  assert.match(p.run(['update', '-'], [{ id: '#5', title: 'x' }]).stderr, /repair it on GitHub/);
+  assert.equal(p.issue(5).body, before);
+  assert.equal(p.run(['update', '-'], [{ id: '#7', proposal: 1 }]).status, 0); // readable, so the agent can repair it
+  assert.equal(p.item(7).proposal, 1);
+});
+
+test('an issue closed by a merge still waits for the user', t => {
+  const p = project(t);
+  p.change(d => { d.issues[3].state = 'CLOSED'; d.issues[3].stateReason = 'COMPLETED'; });
+  assert.match(p.run(['build']).stderr, /CHECK #4: was closed on GitHub, but is still "testable"/);
+  assert.equal(p.page().items[3].status, 'testable');
+  p.run(['apply', '-'], paste({ '#4': { from: 'testable', status: 'now', note: 'iPad findet nichts' } }));
+  assert.equal(p.issue(4).state, 'OPEN');
+});
+
+test('add creates labelled issues, forces status new and skips known machine sources', t => {
+  const p = project(t, { settings: { ...config(), known: ['testflight:old'] } });
+  const batch = [{ ...request, id: '#1', status: 'done', choice: 'x' }, { ...request, title: 'Same report, second request' }, { ...request, source: 'testflight:old' }];
+  const r = p.run(['add', '-'], batch);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /skipped "New one": testflight:old[\s\S]*Big picture[\s\S]*#11 Same report/);
+  assert.doesNotMatch(r.stdout, /#8 /); // rules are not evidence for rules
+  assert.equal(p.item(10).status, 'new');
+  assert.deepEqual(labels(p.issue(10)), ['bug', 'web']);
+  assert.match(p.run(['add', '-'], batch).stdout, /skipped "New one": testflight:new-1 is already #1[01]/);
+  assert.equal(p.issue(12), undefined);
+});
+
+test('add creates nothing when one request is invalid or holds an e-mail address', t => {
+  const p = project(t);
+  for (const bad of [{ type: 'idea' }, { platforms: [] }, { desc: '' }, { desc: 'Von miriam@example.org' }]) {
+    assert.equal(p.run(['add', '-'], [request, { ...request, ...bad }]).status, 1);
   }
+  assert.equal(p.db().writes, undefined);
 });
 
-test('a bug needs its FS scenario before it counts as built', () => {
-  const data = example();
-  const bug = data.items.find(i => i.id === 'HUB-04');
-  delete bug.spec;
-  assert.match(validate(data).join(), /HUB-04: a bug needs its "spec"/);
-  bug.status = 'now';
-  assert.deepEqual(validate(data), []);
-});
-
-test('nothing is testable without a result, and a rework needs a new one', t => {
-  const data = example();
-  delete data.items.find(i => i.id === 'HUB-04').result;
-  assert.match(validate(data).join(), /HUB-04: needs a "result"/);
+test('update refines, but decides nothing', t => {
   const p = project(t);
-  const from = 'testable';
-  p.run(['apply', '-'], paste({ 'HUB-04': { from, status: 'done' } }));
-  assert.ok(p.item('HUB-04').result);
-  p.run(['apply', '-'], paste({ 'HUB-04': { from: 'done', status: 'now', note: 'iPad findet nichts' } }));
-  assert.equal(p.item('HUB-04').result, undefined);
+  for (const bad of [{ status: 'now' }, { status: 'testable', result: 'x' }, { choice: 'x' }, { id: '#99' }]) {
+    assert.equal(p.run(['update', '-'], [{ id: '#5', title: 'Neu' }, { id: '#6', ...bad }]).status, 1);
+  }
+  assert.equal(p.db().writes, undefined);
+  assert.equal(p.run(['update', '-'], [{ id: '#5', question: null, options: null, proposal: null, reason: null }]).status, 0);
+  assert.equal(p.item(5).options, undefined);
 });
 
-test('the picture after the fix is a screenshot and only shown while testing', t => {
+test('from decision to accepted fix', t => {
   const p = project(t);
-  const svg = (name, body) => fs.writeFileSync(path.join(p.dir, `svg/${name}.svg`), `<svg xmlns="http://www.w3.org/2000/svg">${body}</svg>`);
-  const built = id => JSON.parse(fs.readFileSync(path.join(p.dir, 'intake.html'), 'utf8').match(/id="data">(.*?)<\/script>/)[1]).items.find(i => i.id === id);
-  for (const id of ['HUB-04', 'HUB-07']) { svg(id, '<text>pre</text>'); svg(`${id}-post`, '<text>drawn</text>'); }
-  assert.match(p.run(['build']).stderr, /HUB-04-post\.svg must contain a real screenshot/);
-  fs.writeFileSync(path.join(p.dir, 'svg/a.jpg'), 'JPG');
-  svg('HUB-04-post', '<image href="a.jpg"/>');
-  assert.equal(p.run(['build']).status, 0);
-  const text = i => Buffer.from(i.svg.split(',')[1], 'base64').toString();
-  assert.match(text(built('HUB-04')), /base64,SlBH/);
-  assert.equal(built('HUB-04').post, true);
-  assert.match(text(built('HUB-07')), /pre/);
+  const step = (cmd, input) => { const r = p.run([cmd, '-'], input); assert.equal(r.status, 0, r.stderr); };
+  p.change(d => d.issues[6].labels.push({ name: 'help wanted' }));
+  step('apply', paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] } }));
+  assert.deepEqual(labels(p.issue(7)), ['bug', 'help wanted', 'intake:now', 'ios']);
+  assert.match(p.run(['update', '-'], [{ id: '#7', status: 'testable' }]).stderr, /needs a "result"/);
+  step('update', [{ id: '#7', status: 'testable', result: 'Geändert: zwei Zeilen.' }]);
+  assert.match(p.issue(7).comments.at(-1), /Umgesetzt, bitte prüfen[\s\S]*zwei Zeilen/);
+  step('apply', paste({ '#7': { from: 'testable', status: 'now', choice: item(7).options[0], note: 'iPad nicht' } }));
+  assert.equal(p.item(7).result, undefined); // a rework needs a new check
+  assert.match(p.issue(7).comments.at(-1), /Nachbessern[\s\S]*iPad nicht/);
+  step('update', [{ id: '#7', status: 'testable', result: 'Geändert: auch iPad.', note: null }]);
+  step('apply', paste({ '#7': { from: 'testable', status: 'done', choice: item(7).options[0] } }));
+  assert.equal(p.issue(7).stateReason, 'COMPLETED');
+  assert.deepEqual(labels(p.issue(7)), ['bug', 'help wanted', 'ios']);
+  assert.equal(p.item(7).status, 'done');
+  assert.equal(p.item(7).desc, item(7).desc);
+  step('apply', paste({ '#6': { from: 'new', status: 'rejected' } }));
+  assert.equal(p.item(6).status, 'rejected');
 });
 
-test('a rule cites at least two cases', () => {
-  const data = example();
-  const rule = data.items.find(i => i.type === 'rule');
-  rule.desc = 'Nur aus HUB-04, und nochmal HUB-04.';
-  assert.match(validate(data).join(), /HUB-08: a rule must cite at least two/);
-});
-
-test('add continues the IDs, forces status new and skips known machine sources only', t => {
-  const p = project(t);
-  const batch = JSON.stringify([{ ...request, id: 'HUB-01', status: 'done' }, { ...request, title: 'Same report, second request' }]);
-  const first = p.run(['add', '-'], batch);
-  assert.equal(first.status, 0);
-  assert.match(first.stdout, /Big picture[\s\S]*HUB-10 no spec Same report/);
-  assert.doesNotMatch(first.stdout, /HUB-08/); // rules are not evidence for rules
-  assert.equal(p.item('HUB-09').status, 'new');
-  assert.equal(p.item('HUB-10').title, 'Same report, second request');
-  assert.match(p.run(['add', '-'], batch).stdout, /skipped "New one".*HUB-(09|10)/);
-  assert.equal(p.item('HUB-11'), undefined);
-  p.run(['add', '-'], JSON.stringify([{ ...request, source: 'Chat 14.12.' }]));
-  assert.equal(p.item('HUB-11').source, 'Chat 14.12.');
-});
-
-test('add writes nothing when one request is invalid', t => {
-  const p = project(t);
-  const r = p.run(['add', '-'], JSON.stringify([request, { ...request, type: 'idea' }]));
-  assert.equal(r.status, 1);
-  assert.equal(p.item('HUB-09'), undefined);
-});
-
-test('apply records if, when and how, and prints the brief', t => {
-  const p = project(t);
-  const choice = example().items.find(i => i.id === 'HUB-07').options[0];
-  const r = p.run(['apply', '-'], paste({
-    'HUB-07': { from: 'new', status: 'now', choice, note: 'Also on ``` iPad' },
-    'HUB-06': { from: 'new', status: 'new', note: 'Which export tools do this?' },
-    'HUB-05': { from: 'new', status: 'now' }
+test('apply prints the brief', t => {
+  const r = project(t).run(['apply', '-'], paste({
+    '#7': { from: 'new', status: 'now', choice: item(7).options[0], note: 'Also on ``` iPad' },
+    '#6': { from: 'new', status: 'new', note: 'Which ones?' }, '#5': { from: 'new', status: 'now' }, '#9': { from: 'new', status: 'now' }
   }));
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(p.item('HUB-07').status, 'now');
-  assert.equal(p.item('HUB-07').choice, choice);
-  assert.match(r.stdout, /## Refine \(1\)[\s\S]*HUB-06[\s\S]*Spec: MISSING[\s\S]*## Implement now \(2\)[\s\S]*STILL OPEN[\s\S]*ios \(beispiel\/siddur-ios\)[\s\S]*Decided: Name über zwei Zeilen/);
+  assert.match(r.stdout, /## Refine \(1\)[\s\S]*#6[\s\S]*## Implement now \(3\)[\s\S]*STILL OPEN[\s\S]*ios \(beispiel\/siddur-ios\)[\s\S]*Decided: Name über zwei Zeilen[\s\S]*#9[\s\S]*Where: MISSING/);
 });
 
 test('apply skips stale decisions and says so', t => {
   const p = project(t);
   const r = p.run(['apply', '-'], paste({
-    'HUB-04': { from: 'new', status: 'now' }, 'HUB-05': { from: 'new', status: 'now', choice: 'Old option' },
-    'HUB-99': { from: 'new', status: 'now' }, 'HUB-06': { from: 'new', status: 'later' }
+    '#4': { from: 'new', status: 'now' }, '#5': { from: 'new', status: 'now', choice: 'Old option' },
+    '#99': { from: 'new', status: 'now' }, '#7': { from: 'new', status: 'testable' }, '#6': { from: 'new', status: 'later' }
   }));
   assert.equal(r.status, 2);
-  assert.equal(r.stderr.match(/SKIPPED/g).length, 3);
-  assert.equal(p.item('HUB-04').status, 'testable');
-  assert.equal(p.item('HUB-05').status, 'new');
-  assert.equal(p.item('HUB-06').status, 'later');
+  assert.equal(r.stderr.match(/SKIPPED/g).length, 4);
+  assert.deepEqual([4, 5, 6, 7].map(n => p.item(n).status), ['testable', 'new', 'later', 'new']);
 });
 
-test('apply refuses decisions of another project', t => {
-  const r = project(t, { ...example(), project: 'Other' }).run(['apply', '-'], paste({}));
-  assert.equal(r.status, 1);
+test('a failure on the way never looks like an open question', t => {
+  const p = project(t);
+  p.change(d => { d.failOn = 'edit'; });
+  assert.equal(p.run(['apply', '-'], paste({ '#4': { from: 'testable', status: 'done' } })).status, 1);
+  assert.match(p.run(['build']).stderr, /CHECK #4/);
+  assert.equal(p.item(4).status, 'testable');
 });
 
-test('build embeds data and pictures safely', t => {
-  const data = example();
-  data.items[4].title = '</script><script>alert(1)</script> $& $1';
-  const p = project(t, data);
-  fs.writeFileSync(path.join(p.dir, 'svg/HUB-05.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><image href="shot.png"/></svg>');
-  assert.match(p.run(['build']).stderr, /shot\.png not found/);
-  fs.writeFileSync(path.join(p.dir, 'svg/shot.png'), 'PNG');
+test('the old format and decisions of another project are refused', t => {
+  assert.match(project(t, { settings: { ...config(), items: [] } }).run(['build']).stderr, /still holds requests/);
+  assert.equal(project(t, { settings: { ...config(), project: 'Other' } }).run(['apply', '-'], paste({})).status, 1);
+});
+
+test('the picture after the fix is a screenshot and only shown while testing', t => {
+  const p = project(t);
+  const svg = (name, body) => fs.writeFileSync(path.join(p.dir, `svg/${name}.svg`), `<svg xmlns="http://www.w3.org/2000/svg">${body}</svg>`);
+  for (const id of ['4', '7']) { svg(id, '<text>pre</text>'); svg(`${id}-post`, '<text>drawn</text>'); }
+  assert.match(p.run(['build']).stderr, /4-post\.svg must contain a real screenshot/);
+  svg('4-post', '<image href="a.jpg"/>');
+  assert.match(p.run(['build']).stderr, /a\.jpg not found/);
+  fs.writeFileSync(path.join(p.dir, 'svg/a.jpg'), 'JPG');
   assert.equal(p.run(['build']).status, 0);
-  const html = fs.readFileSync(path.join(p.dir, 'intake.html'), 'utf8');
-  const built = JSON.parse(html.match(/id="data">(.*?)<\/script>/)[1]);
-  assert.equal(built.items[4].title, data.items[4].title);
-  assert.match(Buffer.from(built.items[4].svg.split(',')[1], 'base64').toString(), /href="data:image\/png;base64,UE5H"/);
+  const text = nr => Buffer.from(p.page().items[nr - 1].svg.split(',')[1], 'base64').toString();
+  assert.match(text(4), /base64,SlBH/);
+  assert.equal(p.page().items[3].post, true);
+  assert.match(text(7), /pre/);
+});
+
+test('build embeds text safely', t => {
+  const list = issues();
+  list[4].title = '</script><script>alert(1)</script> $& $1';
+  const p = project(t, { list });
+  assert.equal(p.run(['build']).status, 0);
+  assert.equal(p.page().items[4].title, list[4].title);
 });

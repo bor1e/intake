@@ -1,0 +1,209 @@
+[
+  {
+    "number": 1,
+    "title": "Tippfehler in der Einleitung zum Morgengebet",
+    "body": "Gemeldet von: Miriam K. · E-Mail · 12.12.2026\n\n„Morgengbet“ muss „Morgengebet“ heißen.\n\n```intake\n{\n  \"source\": \"E-Mail 12.12.\"\n}\n```\n",
+    "labels": [
+      {
+        "name": "text"
+      },
+      {
+        "name": "core"
+      }
+    ],
+    "state": "CLOSED",
+    "stateReason": "COMPLETED",
+    "createdAt": "2026-12-12T09:00:00Z",
+    "author": {
+      "login": "beispiel"
+    },
+    "url": "https://github.com/beispiel/siddur-core/issues/1"
+  },
+  {
+    "number": 2,
+    "title": "Feedback-Formular in der App",
+    "body": "Ein Formular für Fehler und Wünsche in den Einstellungen.\n\n```intake\n{\n  \"source\": \"Chat 14.12.\",\n  \"note\": \"Store-Bewertungen und das Web-Formular reichen aus.\"\n}\n```\n",
+    "labels": [
+      {
+        "name": "enhancement"
+      },
+      {
+        "name": "ios"
+      },
+      {
+        "name": "android"
+      }
+    ],
+    "state": "CLOSED",
+    "stateReason": "NOT_PLANNED",
+    "createdAt": "2026-12-14T09:00:00Z",
+    "author": {
+      "login": "beispiel"
+    },
+    "url": "https://github.com/beispiel/siddur-core/issues/2"
+  },
+  {
+    "number": 3,
+    "title": "Audio zu einzelnen Gebeten",
+    "body": "Gebete zum Mithören anbieten.\n\n```intake\n{\n  \"source\": \"Chat 14.12.\"\n}\n```\n",
+    "labels": [
+      {
+        "name": "enhancement"
+      },
+      {
+        "name": "web"
+      },
+      {
+        "name": "ios"
+      },
+      {
+        "name": "android"
+      },
+      {
+        "name": "intake:later"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "createdAt": "2026-12-14T09:00:00Z",
+    "author": {
+      "login": "beispiel"
+    },
+    "url": "https://github.com/beispiel/siddur-core/issues/3"
+  },
+  {
+    "number": 4,
+    "title": "Suche findet hebräische Wörter mit Niqqud nicht",
+    "body": "Die Suche nach „שָׁלוֹם“ liefert keinen Treffer, „שלום“ schon.\n\n```intake\n{\n  \"source\": \"beispiel/siddur-android#22\",\n  \"result\": \"Geändert: Die Suche ignoriert Niqqud im Suchwort.\\nTesten in: TestFlight 1.2.0, Android 1.2.0\\nPrüfen:\\n1. „שָׁלוֹם“ suchen: gleiche Treffer wie bei „שלום“.\\n2. Ein Wort suchen, das es nicht gibt: weiterhin kein Treffer.\\nTests: Suche iOS 14/14, Android 14/14\\nNicht geprüft: iPad\"\n}\n```\n",
+    "labels": [
+      {
+        "name": "bug"
+      },
+      {
+        "name": "ios"
+      },
+      {
+        "name": "android"
+      },
+      {
+        "name": "intake:testable"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "createdAt": "2026-12-16T09:00:00Z",
+    "author": {
+      "login": "beispiel"
+    },
+    "url": "https://github.com/beispiel/siddur-core/issues/4"
+  },
+  {
+    "number": 5,
+    "title": "Gebetszeiten-Widget nach Sonnenuntergang",
+    "body": "Gemeldet von: Miriam K. · TestFlight, Build 118 · iPhone, iOS 27.3 · 19.12.2026\n\nNach Sonnenuntergang zeigt das Widget weiter die Zeiten des Morgens.\n\n```intake\n{\n  \"source\": \"testflight:demo-0005\",\n  \"question\": \"Was soll das Widget nach Sonnenuntergang zeigen?\",\n  \"options\": [\n    \"Die Zeiten von morgen, als „morgen“ gekennzeichnet\",\n    \"Nur die Zeiten, die heute noch kommen\",\n    \"Alles stehen lassen, vergangene Zeiten ausgrauen\"\n  ],\n  \"proposal\": 0,\n  \"reason\": \"Das Widget ist nie leer, und vergangene Zeiten braucht niemand mehr.\"\n}\n```\n",
+    "labels": [
+      {
+        "name": "enhancement"
+      },
+      {
+        "name": "ios"
+      },
+      {
+        "name": "android"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "createdAt": "2026-12-19T09:00:00Z",
+    "author": {
+      "login": "beispiel"
+    },
+    "url": "https://github.com/beispiel/siddur-core/issues/5"
+  },
+  {
+    "number": 6,
+    "title": "Überschrift fehlt in der Umschrift",
+    "body": "In der Umschrift steht der Abschnitt ohne Überschrift, auf Hebräisch und Deutsch ist sie da.\n\n```intake\n{\n  \"source\": \"beispiel/siddur-core#41\"\n}\n```\n",
+    "labels": [
+      {
+        "name": "text"
+      },
+      {
+        "name": "core"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "createdAt": "2026-12-20T09:00:00Z",
+    "author": {
+      "login": "beispiel"
+    },
+    "url": "https://github.com/beispiel/siddur-core/issues/6"
+  },
+  {
+    "number": 7,
+    "title": "Kleines Widget schneidet lange Namen ab",
+    "body": "Gemeldet von: David L. · TestFlight, Build 118 · iPhone, iOS 27.2 · 21.12.2026\n\nIm kleinen Widget stehen Name und Uhrzeit in einer Zeile. Aus „Mincha Gedola (frühestens)“ wird „Mincha G…“.\n\n```intake\n{\n  \"source\": \"testflight:demo-0007\",\n  \"question\": \"Wie bekommt der Name im kleinen Widget genug Platz?\",\n  \"options\": [\n    \"Name über zwei Zeilen, Uhrzeit darunter\",\n    \"Eine Zeile behalten und die Schrift verkleinern\"\n  ],\n  \"proposal\": 0,\n  \"reason\": \"Verkleinerte Schrift wird bei den längsten Namen unlesbar.\"\n}\n```\n",
+    "labels": [
+      {
+        "name": "bug"
+      },
+      {
+        "name": "ios"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "createdAt": "2026-12-21T09:00:00Z",
+    "author": {
+      "login": "beispiel"
+    },
+    "url": "https://github.com/beispiel/siddur-core/issues/7"
+  },
+  {
+    "number": 8,
+    "title": "Hebräisch, Deutsch und Umschrift sind überall gleichwertig",
+    "body": "Aus #4 (Suche findet Niqqud nicht) und #6 (Überschrift fehlt in der Umschrift).\n\nGegeben: ein Inhalt liegt in drei Spuren vor.\nWenn: er angezeigt oder gesucht wird.\nDann: verhalten sich alle drei Spuren gleich, und keine hat weniger Inhalt.\n\nNoch nicht geprüft: Web.\n\n```intake\n{\n  \"source\": \"Regel aus #4, #6\",\n  \"question\": \"Wie weit gilt die Regel?\",\n  \"options\": [\n    \"Für alle Gebetstexte und die Suche\",\n    \"Nur für Gebetstexte\"\n  ],\n  \"proposal\": 0,\n  \"reason\": \"Einer der beiden Fälle betrifft die Suche.\"\n}\n```\n",
+    "labels": [
+      {
+        "name": "rule"
+      },
+      {
+        "name": "web"
+      },
+      {
+        "name": "core"
+      },
+      {
+        "name": "ios"
+      },
+      {
+        "name": "android"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "createdAt": "2026-12-21T09:00:00Z",
+    "author": {
+      "login": "beispiel"
+    },
+    "url": "https://github.com/beispiel/siddur-core/issues/8"
+  },
+  {
+    "number": 9,
+    "title": "Kopfleiste verdeckt die erste Zeile",
+    "body": "Beim Öffnen eines Gebets liegt die Kopfleiste über der ersten Zeile.",
+    "labels": [
+      {
+        "name": "bug"
+      }
+    ],
+    "state": "OPEN",
+    "stateReason": "",
+    "createdAt": "2026-12-21T10:00:00Z",
+    "author": {
+      "login": "mitarbeiter"
+    },
+    "url": "https://github.com/beispiel/siddur-core/issues/9"
+  }
+]

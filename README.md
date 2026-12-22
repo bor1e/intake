@@ -1,6 +1,6 @@
 # Intake
 
-**Collect requests for the Siddur apps (web, core, iOS, Android), decide if, when and how on one page, and hand the decisions to the coding agent.**
+**Organise the GitHub issues of the Siddur apps (web, core, iOS, Android): decide if, when and how on one page, and hand the decisions to the coding agent.**
 
 ![The German intake page: a request with a before/after picture and two options](docs/preview.png)
 
@@ -15,26 +15,26 @@
                          └────── Refine ────────┘
 ```
 
-It is made to be used with an AI agent. The agent reads the sources, writes the options and draws the pictures. Intake gives that work a fixed structure: one JSON file, one offline HTML page, no server, no dependencies.
+It is made to be used with an AI agent. The agent reads the sources, writes the options and draws the pictures. Intake gives that work a fixed structure: one GitHub issue per request, one offline HTML page, no server, no dependencies.
 
 ## Start
 
-Requires Node.js 20 or newer. In the core repository, create `docs/intake/intake.json`:
+Requires Node.js 20 or newer and the [GitHub CLI](https://cli.github.com), logged in. In the core repository, create `docs/intake/intake.json`:
 
 ```json
 {
   "project": "Siddur",
+  "repo": "owner/siddur-core",
   "repos": {
     "web": "owner/siddur-web",
     "core": "owner/siddur-core",
     "ios": "owner/siddur-ios",
     "android": "owner/siddur-android"
-  },
-  "items": []
+  }
 }
 ```
 
-List only the platforms that exist. Add `docs/intake/intake.html` to `.gitignore`.
+`repo` holds the issues for all platforms, so one request is one issue even if it affects several apps. Keep it private if reporters or screenshots appear in it. List only the platforms that exist. Add `docs/intake/intake.html` to `.gitignore`.
 
 Then copy [`skills/intake/`](skills/intake/SKILL.md) to `~/.claude/skills/` (or your agent's skill folder) and say:
 
@@ -42,16 +42,31 @@ Then copy [`skills/intake/`](skills/intake/SKILL.md) to `~/.claude/skills/` (or 
 
 Decide on the page, click **Entscheidungen kopieren**, and paste the result into the chat.
 
+## What an issue looks like
+
+| Intake | GitHub |
+|---|---|
+| Status | Label `intake:now`, `intake:next`, `intake:later`, `intake:testable`; none means undecided |
+| Done, rejected | Closed as completed, closed as not planned |
+| Type and platforms | Labels `bug`, `enhancement`, `text`, `rule`, and `web`, `core`, `ios`, `android` |
+| Question, options, choice, note, result | One `intake` block at the end of the issue text |
+| History | One comment per decision |
+
+Issues that somebody opens directly on GitHub appear as undecided. Missing labels are created on the first write. If an issue cannot be read, `build` prints a `CHECK` line, shows its plain text and leaves it alone.
+
 ## Commands
 
 The agent runs these for you. The folder is optional and defaults to `docs/intake`.
 
 | Command | What it does |
 |---|---|
-| `npx github:bor1e/intake add <requests.json\|-> [dir]` | Append requests, assign IDs, skip known sources |
-| `npx github:bor1e/intake build [dir]` | Check the data and write `intake.html` |
-| `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions back and print the brief |
+| `npx github:bor1e/intake add <requests.json\|-> [dir]` | Create one issue per request, skip known sources |
+| `npx github:bor1e/intake update <changes.json\|-> [dir]` | Refine issues, or mark them testable |
+| `npx github:bor1e/intake build [dir]` | Load the issues and write `intake.html` |
+| `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
+
+These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v2.0.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
 
 To see the example: download this repository and open `example/intake.html` in the browser.
 
@@ -67,13 +82,13 @@ The status answers "if" and "when" together, so there is no separate priority, h
 
 ## Checking a fix
 
-A request cannot become `testable` without a `result`: what changed, where to try it, 1–3 things to check, and which tests ran. The page shows it under **Zu testen**, together with a picture of the fixed app (`svg/HUB-07-post.svg`, always from a real screenshot). You click **Passt** or **Nachbessern**. Nachbessern removes the old result, so the next attempt has to be checked again.
+A request cannot become `testable` without a `result`: what changed, where to try it, 1–3 things to check, and which tests ran. The page shows it under **Zu testen**, together with a picture of the fixed app (`svg/7-post.svg`, always from a real screenshot). You click **Passt** or **Nachbessern**. Nachbessern removes the old result, so the next attempt has to be checked again.
 
-A bug or text error needs its scenario from the feature set (`"spec": "FS-02.1"`) before it can be `testable` or `done`. The brief says so when it is missing.
+Pull requests say `Refs #7`, not `Closes #7`: the issue closes when you click **Passt**. If a merge closes one anyway, it stays under **Zu testen** and `build` reports it.
 
 ## General rules, not only single fixes
 
-After each batch the agent compares the last 10 requests with the whole feature set. If two or more have the same cause, it proposes the rule behind them as an item of type `rule`. You decide on it like on any request. An accepted rule becomes a scenario `FS-00.x` that applies everywhere, and later requests of that kind no longer need a decision.
+After each batch the agent compares the last 10 requests with the whole feature set. If two or more have the same cause, or you say "from now on, always …", it proposes the rule behind them as an item of type `rule`. You decide on it like on any request. An accepted rule becomes a scenario `FS-00.x` that applies everywhere, and later requests of that kind no longer need a decision.
 
 ## Left out on purpose
 
@@ -83,13 +98,17 @@ Intake replaces a much larger hub. These parts were hardly used, or something el
 |---|---|
 | Votes, roles, helper view | One person decides |
 | Priority, horizon and roadmap | `now`, `next`, `later` |
-| Event log per item | `git log -p docs/intake/intake.json` |
+| Event log per item | The comments of the issue |
 | Sign-off per platform | **Nachbessern** with a note that names the platform |
-| Other products, languages and ID schemes | One product, a German page, `HUB-` IDs |
+| Other products, languages and ID schemes | One product, a German page |
 | Importers for each service | The agent reads the source; `add` takes any JSON |
 | Script that renders pictures | The agent draws the SVG |
 
 If several people outside Git have to agree on a spec, use [Clarifier](https://github.com/bor1e/clarifier).
+
+## Moving from intake.json
+
+Earlier versions kept the requests in `intake.json`. Commit that file, then replace it with the settings above. Create the open requests with `add`, set their decisions with `apply`, and their results with `update`. Put the `testflight:` sources of the closed ones into a list `"known": ["testflight:…"]` in the settings, so they are not imported again.
 
 ## License
 
