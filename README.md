@@ -61,13 +61,13 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 
 | Command | What it does |
 |---|---|
-| `npx github:bor1e/intake add <requests.json\|-> [dir]` | Create one issue per request, complete with options and picture; skip known sources |
+| `npx github:bor1e/intake add <requests.json\|-> [dir]` | Create one issue per request, complete with options and picture; skip known sources, refuse requests nobody compared with the open issues |
 | `npx github:bor1e/intake update <changes.json\|-> [dir]` | Refine issues, or mark them testable |
 | `npx github:bor1e/intake build [dir]` | Load the issues and write `intake.html` |
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
-These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v2.2.1 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
+These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v3.0.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
 
 To see the example: download this repository and open `example/intake.html` in the browser.
 

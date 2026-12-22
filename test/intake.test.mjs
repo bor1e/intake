@@ -35,7 +35,7 @@ function project(t, { list = issues(), settings = config(), labels = ['bug', 'en
   };
 }
 const paste = decisions => 'Some text\n\n```json\n' + JSON.stringify({ project: 'Siddur (Beispiel)', decisions }, null, 2) + '\n```\n';
-const request = { type: 'bug', title: 'New one', desc: 'Broken.', platforms: ['web'], source: 'testflight:new-1' };
+const request = { type: 'bug', title: 'New one', desc: 'Broken.', platforms: ['web'], source: 'testflight:new-1', distinct: 'Am nächsten: #7, dort geht es um das Widget.' };
 const labels = i => i.labels.map(l => l.name).sort();
 
 test('the example is valid', () => {
@@ -122,6 +122,17 @@ test('add creates labelled issues, forces status new and skips known machine sou
   assert.deepEqual(labels(p.issue(10)), ['bug', 'web']);
   assert.match(p.run(['add', '-'], batch).stdout, /skipped "New one": testflight:new-1 is already #1[01]/);
   assert.equal(p.issue(12), undefined);
+});
+
+test('add wants every request compared with the open issues first', t => {
+  const p = project(t);
+  const r = p.run(['add', '-'], [request, { ...request, title: 'Second', distinct: undefined }]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Open issues:[\s\S]*#7 bug · Kleines Widget[\s\S]*New requests:[\s\S]*New one[\s\S]*"Second": "distinct" is missing/);
+  assert.doesNotMatch(r.stderr, /#1 |"New one": "distinct"/); // closed issues and compared requests are not listed as a problem
+  assert.equal(p.db().writes, undefined);
+  p.run(['add', '-'], [request]);
+  assert.doesNotMatch(p.issue(10).body, /distinct|Am nächsten/);
 });
 
 test('add creates nothing when one request is invalid or holds an e-mail address', t => {

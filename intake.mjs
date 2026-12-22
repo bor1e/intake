@@ -201,16 +201,23 @@ function add(dir, input) {
   for (const e of data.entries) { const s = (e.invalid ?? e.item).source; if (isMachine(s)) known.set(s, e.item.id); }
   const fresh = [];
   const pictures = new Map();
-  for (const { id, status, choice, comments, picture, ...req } of incoming) {
+  const uncompared = [];
+  for (const { id, status, choice, comments, picture, distinct, ...req } of incoming) {
     if (known.has(req.source)) console.log(`skipped "${req.title}": ${req.source} is already ${known.get(req.source)}`);
     else {
       const it = { ...req, status: 'new' };
+      if (!isText(distinct)) uncompared.push(it.title);
       fresh.push(it);
       if (picture !== undefined) pictures.set(it, picture);
     }
   }
   const errs = fresh.flatMap(it => [...validateInput(it, data.repos), ...pictureErrors(dir, pictures.get(it))]);
   if (new Set(pictures.values()).size < pictures.size) errs.push('each request needs its own picture');
+  // Similar words do not show duplicates (measured on real issues), so the agent has to compare the meaning and say what it found.
+  if (uncompared.length) {
+    errs.push(...uncompared.map(title => `"${title}": "distinct" is missing: compare it with the open issues and the other new requests. Same cause or same fix: extend that issue with "update". Otherwise name the closest one and the difference`));
+    console.error(['Open issues:', ...data.items.filter(i => !['done', 'rejected'].includes(i.status)).map(i => `  ${i.id} ${i.type} · ${i.title}`), 'New requests:', ...fresh.map(i => `  ${i.type} · ${i.title}`)].join('\n'));
+  }
   if (errs.length) fail(...errs, 'nothing was created');
   const pngs = new Map([...pictures].map(([it, name]) => [it, toPng(path.join(dir, 'svg', name))]));
   if (fresh.length) prepareWrite(data);
