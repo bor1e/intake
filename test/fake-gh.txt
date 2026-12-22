@@ -34,7 +34,7 @@ const run = {
   },
   'issue close': () => { issue.state = 'CLOSED'; issue.stateReason = all('--reason')[0] === 'completed' ? 'COMPLETED' : 'NOT_PLANNED'; },
   'issue reopen': () => { issue.state = 'OPEN'; issue.stateReason = 'REOPENED'; },
-  'issue comment': () => (issue.comments ??= []).push(text())
+  'issue comment': () => (issue.comments ??= []).push({ author: { login: 'bot' }, createdAt: '2026-12-22T09:00:00Z', body: text() })
 }[`${group} ${cmd}`];
 if (!run) { console.error(`unexpected: gh ${group} ${cmd}`); process.exit(1); }
 run();

@@ -34,9 +34,9 @@ Requires Node.js 20 or newer and the [GitHub CLI](https://cli.github.com), logge
 }
 ```
 
-`repo` holds the issues for all platforms, so one request is one issue even if it affects several apps. Keep it private if reporters or screenshots appear in it. List only the platforms that exist. Add `docs/intake/intake.html` to `.gitignore`.
+`repo` holds the issues for all platforms, so one request is one issue even if it affects several apps. Keep it private if reporters or screenshots appear in it. List only the platforms that exist. Add `docs/intake/intake.html` and `docs/intake/svg/` to `.gitignore`: the pictures are uploaded to the issues, and the folder is only the local source for the page.
 
-Then copy [`skills/intake/`](skills/intake/SKILL.md) to `~/.claude/skills/` (or your agent's skill folder) and say:
+Then link [`skills/intake/`](skills/intake/SKILL.md) from a clone into the skill folder of **every** agent you use, for example `ln -s "$PWD/skills/intake" ~/.claude/skills/intake`, so that all of them follow the same version. Say:
 
 > Here is new feedback: … Add it to the intake and show me what is undecided.
 
@@ -50,10 +50,10 @@ Decide on the page, click **Entscheidungen kopieren**, and paste the result into
 | Done, rejected | Closed as completed, closed as not planned |
 | Type and platforms | Labels `bug`, `enhancement`, `text`, `rule`, and `web`, `core`, `ios`, `android` |
 | Question, options, choice, note, result | One `intake` block at the end of the issue text |
-| Picture | Uploaded as PNG: before and proposal in the text, after the fix in a comment. The SVG stays in `docs/intake/svg/` for the page |
+| Picture | Uploaded as PNG: before and proposal in the text, after the fix in a comment. The SVG stays in `docs/intake/svg/` on your computer, for the page |
 | History | One comment per decision |
 
-Issues that somebody opens directly on GitHub appear as undecided. Missing labels are created on the first write. If an issue cannot be read, `build` prints a `CHECK` line, shows its plain text and leaves it alone.
+Issues that somebody opens directly on GitHub appear as undecided, and comments by people appear on the page and in the brief. Missing labels are created on the first write. If an issue cannot be read, `build` prints a `CHECK` line, shows its plain text and leaves it alone.
 
 ## Commands
 
@@ -67,7 +67,7 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
-These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v2.1.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
+These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v2.2.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
 
 To see the example: download this repository and open `example/intake.html` in the browser.
 

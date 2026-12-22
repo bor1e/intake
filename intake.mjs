@@ -22,7 +22,9 @@ const TYPES = Object.keys(TYPE_LABEL);
 const OPEN_LABELS = ['now', 'next', 'later', 'testable'].map(s => `intake:${s}`);
 // What the ```intake block of an issue holds. Everything else is the issue itself: title, text, labels, open or closed.
 const BLOCK = ['source', 'question', 'options', 'proposal', 'reason', 'choice', 'note', 'result'];
-const KEYS = ['id', 'type', 'status', 'title', 'desc', 'platforms', 'created', 'url', ...BLOCK];
+const KEYS = ['id', 'type', 'status', 'title', 'desc', 'platforms', 'created', 'url', 'comments', ...BLOCK];
+// Comments written by intake itself. The page shows only what people add.
+const OWN_COMMENT = /^\*\*(Entscheidung: |Umgesetzt, bitte prüfen\*\*)/;
 
 const EMAIL = /[\w.+-]+@[\w-]+\.\w/;
 const isText = v => typeof v === 'string' && v.trim() !== '';
@@ -77,7 +79,7 @@ function validateInput(it, repos) {
   const add = msg => errs.push(`${it.id ?? `"${it.title}"`}: ${msg}`);
   if (!isText(it.desc)) add('"desc" is missing');
   if (!it.platforms?.length) add('platforms must not be empty');
-  if (EMAIL.test(JSON.stringify(it))) add('contains an e-mail address; name the reporter as "Joshua F."');
+  if (EMAIL.test(JSON.stringify({ ...it, comments: undefined }))) add('contains an e-mail address; name the reporter as "Joshua F."');
   return errs;
 }
 
@@ -123,7 +125,10 @@ export function fromIssue(issue, repos) {
     url: issue.url,
     source: `GitHub: ${issue.author?.login ?? 'unbekannt'}`
   };
-  const meta = { labels, closed, image, item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
+  const all = issue.comments ?? [];
+  const comments = all.filter(c => !OWN_COMMENT.test(c.body)).map(c => ({ by: c.author?.login ?? 'unbekannt', date: c.createdAt.slice(0, 10), text: c.body.trim() }));
+  if (comments.length) base.comments = comments;
+  const meta = { labels, closed, image, postImage: all.some(c => c.body.includes('![Intake: nach der Umsetzung]')), item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
   const block = [...body.matchAll(FENCE)].at(-1);
   if (!block) return meta;
   let fields;
@@ -156,7 +161,7 @@ function load(dir) {
   const demo = fs.existsSync(saved);
   const limit = 5000;
   const issues = parse(demo ? fs.readFileSync(saved, 'utf8') : gh(['issue', 'list', '-R', config.repo, '--state', 'all', '--limit', String(limit),
-    '--json', 'number,title,body,labels,state,stateReason,createdAt,author,url']), 'issue list');
+    '--json', 'number,title,body,labels,state,stateReason,createdAt,author,url,comments']), 'issue list');
   if (issues.length === limit) fail(`more than ${limit} issues; the list would be incomplete`);
   const entries = issues.sort((a, b) => a.number - b.number).map(i => fromIssue(i, config.repos));
   for (const e of entries) if (e.problem) console.error(`CHECK ${e.item.id}: ${e.problem}`);
@@ -196,7 +201,7 @@ function add(dir, input) {
   for (const e of data.entries) { const s = (e.invalid ?? e.item).source; if (isMachine(s)) known.set(s, e.item.id); }
   const fresh = [];
   const pictures = new Map();
-  for (const { id, status, choice, picture, ...req } of incoming) {
+  for (const { id, status, choice, comments, picture, ...req } of incoming) {
     if (known.has(req.source)) console.log(`skipped "${req.title}": ${req.source} is already ${known.get(req.source)}`);
     else {
       const it = { ...req, status: 'new' };
@@ -225,7 +230,7 @@ function update(dir, input) {
   const changes = parse(input, 'input');
   if (!Array.isArray(changes)) fail('input must be a JSON array of changes');
   const errs = [];
-  const planned = changes.map(({ id, picture, ...change }) => {
+  const planned = changes.map(({ id, picture, comments, ...change }) => {
     const entry = data.entries.find(e => e.item.id === id);
     if (!entry) { errs.push(`${id}: unknown issue`); return null; }
     if (entry.unreadable) { errs.push(`${id}: ${entry.problem}; repair it on GitHub first`); return null; }
@@ -237,7 +242,7 @@ function update(dir, input) {
     errs.push(...validateInput(it, data.repos), ...pictureErrors(dir, picture, id));
     const post = change.status === 'testable' && fs.existsSync(postPath(dir, id)) && postPath(dir, id);
     if (post) errs.push(...svgErrors(post));
-    return { entry, it, picture, post, comment: it.result && it.result !== old.result ? `**Umgesetzt, bitte prüfen**\n\n${it.result}` : '' };
+    return { entry, it, picture, post, comment: it.result && (it.result !== old.result || (post && !entry.postImage)) ? `**Umgesetzt, bitte prüfen**\n\n${it.result}` : '' };
   });
   if (errs.length) fail(...errs, 'nothing was changed');
   const uploads = planned.map(p => ({ picture: p.picture && toPng(path.join(dir, 'svg', p.picture)), post: p.post && p.comment && toPng(p.post) }));
@@ -291,7 +296,14 @@ function pictureErrors(dir, name, id) {
 }
 
 function build(dir) {
-  const { project, repos, items: all } = load(dir);
+  const { project, repos, items: all, entries, demo } = load(dir);
+  // A picture that is only on this computer is missing for everybody on GitHub.
+  for (const { item: it, image, postImage } of demo ? [] : entries) {
+    if (['done', 'rejected'].includes(it.status)) continue;
+    const nr = it.id.slice(1);
+    if (!image && fs.existsSync(svgPath(dir, it.id))) console.error(`CHECK ${it.id}: its picture is not on GitHub: intake update with { "id": "${it.id}", "picture": "${nr}.svg" }`);
+    if (it.status === 'testable' && !postImage && fs.existsSync(postPath(dir, it.id))) console.error(`CHECK ${it.id}: the picture after the fix is not on GitHub: intake update with { "id": "${it.id}", "status": "testable" }`);
+  }
   const items = all.map(it => {
     const post = it.status === 'testable' && fs.existsSync(postPath(dir, it.id));
     const file = post ? postPath(dir, it.id) : svgPath(dir, it.id);
@@ -350,6 +362,7 @@ function brief(dir, { project, repos, items } = load(dir)) {
     it.choice ? `Decided: ${it.choice}`
       : it.options && (it.note ? 'Decided: none of the options, see note' : 'Decided: STILL OPEN — ask before implementing'),
     it.note && `Note: ${it.note}`,
+    ...(it.comments ?? []).map(c => `Comment by ${c.by}, ${c.date}:\n${quote(c.text)}`),
     fs.existsSync(svgPath(dir, it.id)) && `Picture: ${svgPath(dir, it.id)}`,
     ''
   ].filter(l => l !== undefined && l !== false);

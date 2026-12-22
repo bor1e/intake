@@ -12,7 +12,9 @@ Every request is one GitHub issue in the repository named as `repo` in `docs/int
 - The issue text is the description. At its end stands one block that starts with ```` ```intake ```` and holds source, question, options, choice, note and result as JSON.
 - Labels hold the type, the platforms and the status (`intake:now`, `intake:next`, `intake:later`, `intake:testable`). No status label means undecided. Closed as completed means done, closed as not planned means rejected.
 - `docs/intake/svg/<number>.svg`: one optional picture per issue, `svg/<number>-post.svg` the one after the fix.
+  The folder stays out of Git; the issue holds the uploaded copy. Without the local file the page shows no picture.
 - `docs/intake/intake.html`: the generated page. Do not commit or edit it.
+- Others file, edit and comment on issues directly on GitHub. They leave the `intake` block as it is.
 
 Write to issues only through these commands, never by hand; they check the data and keep block and labels in step. Run them with `npx github:bor1e/intake <command>`, or `node intake.mjs <command>` inside a clone. An optional last argument names another folder. They need `gh`, logged in. Report every `CHECK` and `SKIPPED` line to the user.
 
@@ -56,12 +58,14 @@ For each new request, first read the general rules (`FS-00.x`), then the code. T
 
 - If a general rule already answers the question, do not ask again: name the rule in `desc`. If the request contradicts a rule, ask whether the rule changes or this is an exception.
 - Issues opened directly on GitHub often lack platforms and type. Set them, and keep the author's text.
+- Read the comments of others (`intake brief` and the page show them). If one changes the picture, for example a second platform, update the issue and mention it.
 - If two issues belong together, name the other one in `desc`: `Gleiche Ursache wie #38`.
 - Add `question` and 2–4 `options` when there is more than one sensible way to do it. An option is a complete, selectable answer. If the fix is obvious, ask nothing.
 - Add `proposal` (0-based index) with a one-sentence `reason` when you can recommend one. If the answer is a fact only somebody else knows, leave `proposal` out and say in `desc` who knows it. Halachic questions go to a rabbi: never recommend an answer yourself.
 - If the change is visible, draw an SVG **before** the decision: current state on the left, proposed state on the right, the difference marked. Use [this example](https://raw.githubusercontent.com/bor1e/intake/main/example/svg/7.svg) as a pattern. With a screenshot, save it as a JPG in `svg/` too and place it with `<image href="widget-namen.jpg" …/>`; it is embedded for you. Scale it down first, about 500 px wide is enough.
 - Save the SVG in `docs/intake/svg/` under a name of its own and give that name as `picture`. `add` and `update` upload it as a PNG into the issue and rename the file to `<number>.svg`.
-- Look at every screenshot before that. Crop or cover names, addresses and notifications: what is uploaded is hard to remove.
+- A screenshot the user sends belongs into the issue: always pass it as `picture`, never only save it in the folder. `build` prints a `CHECK` line for each picture that is missing on GitHub; fix it at once.
+- Look at every screenshot before that, also at the background. Crop or cover names, addresses and notifications: what is uploaded is hard to remove.
 - If the issue has a `note`, the user sent it back. Do what the note asks, then set `note` to `null`.
 
 ## 3. See the big picture

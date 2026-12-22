@@ -149,10 +149,10 @@ test('from decision to accepted fix', t => {
   assert.deepEqual(labels(p.issue(7)), ['bug', 'help wanted', 'intake:now', 'ios']);
   assert.match(p.run(['update', '-'], [{ id: '#7', status: 'testable' }]).stderr, /needs a "result"/);
   step('update', [{ id: '#7', status: 'testable', result: 'Geändert: zwei Zeilen.' }]);
-  assert.match(p.issue(7).comments.at(-1), /Umgesetzt, bitte prüfen[\s\S]*zwei Zeilen/);
+  assert.match(p.issue(7).comments.at(-1).body, /Umgesetzt, bitte prüfen[\s\S]*zwei Zeilen/);
   step('apply', paste({ '#7': { from: 'testable', status: 'now', choice: item(7).options[0], note: 'iPad nicht' } }));
   assert.equal(p.item(7).result, undefined); // a rework needs a new check
-  assert.match(p.issue(7).comments.at(-1), /Nachbessern[\s\S]*iPad nicht/);
+  assert.match(p.issue(7).comments.at(-1).body, /Nachbessern[\s\S]*iPad nicht/);
   step('update', [{ id: '#7', status: 'testable', result: 'Geändert: auch iPad.', note: null }]);
   step('apply', paste({ '#7': { from: 'testable', status: 'done', choice: item(7).options[0] } }));
   assert.equal(p.issue(7).stateReason, 'COMPLETED');
@@ -241,7 +241,31 @@ test('pictures go to GitHub with the issue and stay there', t => {
   assert.match(p.run(['update', '-'], done).stderr, /real screenshot/);
   svg('10-post.svg', '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" width="5" height="5"/>');
   assert.equal(p.run(['update', '-'], done).status, 0);
-  assert.match(p.issue(10).comments.at(-1), /Fertig\.[\s\S]*!\[Intake: nach der Umsetzung\]\(https:/);
+  assert.match(p.issue(10).comments.at(-1).body, /Fertig\.[\s\S]*!\[Intake: nach der Umsetzung\]\(https:/);
+});
+
+test('comments by people are shown, those by intake are not', t => {
+  const p = project(t);
+  const r = p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] } }));
+  assert.match(r.stdout, /Comment by mitarbeiter, 2026-12-21:\n> Auf Android/);
+  assert.equal(p.issue(7).comments.length, 2);
+  p.run(['build']);
+  assert.deepEqual(p.page().items[6].comments.map(c => c.by), ['mitarbeiter']);
+  assert.doesNotMatch(p.issue(7).body, /Auf Android/); // stays a comment
+  p.change(d => { d.issues[6].comments[0].body = 'Schreib an miriam@example.org'; });
+  assert.equal(p.run(['update', '-'], [{ id: '#7', title: 'Neu' }]).status, 0); // somebody else's comment is not our input
+});
+
+test('build reports pictures that are missing on GitHub', t => {
+  const p = project(t);
+  const image = '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" width="5" height="5"/>';
+  for (const name of ['1', '4-post', '7']) fs.writeFileSync(path.join(p.dir, `svg/${name}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">${image}</svg>`);
+  const { stderr } = p.run(['build']);
+  assert.match(stderr, /CHECK #4: the picture after the fix[\s\S]*CHECK #7: its picture is not on GitHub/);
+  assert.doesNotMatch(stderr, /#1:/); // closed
+  assert.equal(p.run(['update', '-'], [{ id: '#7', picture: '7.svg' }]).status, 0);
+  assert.equal(p.run(['update', '-'], [{ id: '#4', status: 'testable' }]).status, 0);
+  assert.doesNotMatch(p.run(['build']).stderr, /#[47]/);
 });
 
 test('build embeds text safely', t => {

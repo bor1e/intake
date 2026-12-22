@@ -33,6 +33,8 @@ summary small{grid-column:1}
 .desc{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;max-width:72ch}
 .pic{display:block;max-width:100%;max-height:560px;margin:12px 0;border-radius:8px}
 .result{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;padding:10px 14px;border-left:3px solid var(--ok);background:var(--soft);border-radius:0 8px 8px 0}
+.comment{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;padding:8px 14px;border-left:3px solid var(--line)}
+.comment b{display:block;font-size:13px;color:var(--dim)}
 .result b{display:block;margin-bottom:4px}
 figure{margin:12px 0}
 figure .pic{margin:0 0 4px}
@@ -71,7 +73,7 @@ const t = {
   status: { new: 'Offen', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
   act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
-  search: 'Suchen', issue: 'Issue', noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
+  search: 'Suchen', issue: 'Issue', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
   result: 'Umgesetzt, bitte prüfen', resultDone: 'Umgesetzt', post: 'Bild nach der Umsetzung', pre: 'Bild von vor der Umsetzung',
   none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
   count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
@@ -89,7 +91,7 @@ const byId = Object.fromEntries(DATA.items.map(i => [i.id, i]));
 
 // Drafts survive a reload, but not a change of the item they were made for.
 const KEY = 'intake:' + DATA.project;
-const fingerprint = it => JSON.stringify({ ...it, svg: undefined, post: undefined });
+const fingerprint = it => JSON.stringify({ ...it, svg: undefined, post: undefined, comments: undefined });
 let drafts = {};
 function restore() {
   let saved = {};
@@ -112,7 +114,7 @@ function visible() {
   const num = it => Number(it.id.slice(1));
   return DATA.items
     .filter(it => TABS[tab].includes(it.status) && (!p || it.platforms.includes(p)) &&
-      (!q || `${it.id} ${it.title} ${it.desc} ${it.result ?? ''} ${it.source}`.toLowerCase().includes(q)))
+      (!q || `${it.id} ${it.title} ${it.desc} ${it.result ?? ''} ${it.source} ${(it.comments ?? []).map(c => c.text).join(' ')}`.toLowerCase().includes(q)))
     .sort((a, b) => TABS[tab].indexOf(a.status) - TABS[tab].indexOf(b.status) || b.created.localeCompare(a.created) || num(b) - num(a));
 }
 
@@ -129,13 +131,14 @@ function card(it) {
   const pic = it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : '';
   return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
     <summary><b dir="auto">${esc(it.title)}</b>
-      <small>${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}</small>
+      <small>${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}</small>
       <span class="badge${d.act ? ' set' : ''}">${d.act ? '→ ' + t.act[d.act] : it.status === 'new' && it.note ? t.act.refine : t.status[it.status]}</span></summary>
     <div class="body">
       ${it.result ? `<div class="result" dir="auto"><b>${it.status === 'testable' ? t.result : t.resultDone}</b>${esc(it.result)}</div>` : ''}
       ${it.status === 'testable' && pic ? `<figure>${pic}<figcaption class="dim">${it.post ? t.post : t.pre}</figcaption></figure>` : ''}
       <p class="desc" dir="auto">${esc(it.desc)}</p>
       ${it.status === 'testable' ? '' : pic}
+      ${(it.comments ?? []).map(c => `<div class="comment" dir="auto"><b>${esc(c.by)} · ${esc(c.date)}</b>${esc(c.text)}</div>`).join('')}
       ${it.options ? `<fieldset><legend dir="auto">${esc(it.question)}</legend>
         ${it.options.map((o, i) => radio(o, o, i === it.proposal)).join('')}${radio('', t.other)}
         ${it.reason ? `<div class="dim" dir="auto">${t.rec}: ${esc(it.reason)}</div>` : ''}</fieldset>` : ''}

@@ -1,6 +1,6 @@
 {
   "name": "intake",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Organise the GitHub issues of the Siddur apps: decide if, when and how on one offline page, hand the decisions to the coding agent.",
   "type": "module",
   "license": "MIT",
