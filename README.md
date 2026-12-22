@@ -46,7 +46,7 @@ Decide on the page, click **Entscheidungen kopieren**, and paste the result into
 
 | Intake | GitHub |
 |---|---|
-| Status | Label `intake:now`, `intake:next`, `intake:later`, `intake:testable`; none means undecided |
+| Status | Label `intake:discuss`, `intake:now`, `intake:next`, `intake:later`, `intake:testable`; none means undecided |
 | Done, rejected | Closed as completed, closed as not planned |
 | Type and platforms | Labels `bug`, `enhancement`, `text`, `rule`, and `web`, `core`, `ios`, `android` |
 | Question, options, choice, note, result | One `intake` block at the end of the issue text |
@@ -67,19 +67,32 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
-These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v3.1.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
+These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v3.2.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
 
 To see the example: download this repository and open `example/intake.html` in the browser.
 
-## One status, seven values
+## One status, eight values
 
 ```text
 new ──▶ now | next | later | rejected        your decision
+new ──▶ discuss ──▶ any of these             ask others first, in public
 now ──▶ testable ──▶ done                    built and checked, then accepted by you
           └──▶ now, with a note              not good yet
 ```
 
 The status answers "if" and "when" together, so there is no separate priority, horizon or roadmap field. "How" is the chosen option plus your note.
+
+## Asking others in public
+
+The code and the issues stay private. **Zur Diskussion** opens a single question in a separate public repository that holds only issues and no code. Name it in `intake.json`:
+
+```json
+"discuss": "owner/siddur-feedback"
+```
+
+The agent writes a new text for it, without names, quotes, screenshots of users or private links, and shows it to you before it publishes. Anyone with a GitHub account can comment there. The comments appear on your page, marked `(öffentlich)`, and you still decide. Your decision is then posted there without your note, and the public issue closes when the request is done or rejected.
+
+A GitHub project can be public as well and show these public issues as a board. Items from private repositories stay hidden from others.
 
 ## Checking a fix
 

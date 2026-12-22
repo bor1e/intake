@@ -288,3 +288,49 @@ test('build embeds text safely', t => {
   assert.equal(p.run(['build']).status, 0);
   assert.equal(p.page().items[4].title, list[4].title);
 });
+
+test('a request can be discussed in public without giving away the private issue', t => {
+  const p = project(t, { settings: { ...config(), discuss: 'beispiel/siddur-diskussion' } });
+  const pub = { title: 'Lange Namen im Widget', desc: 'Lange Namen werden abgeschnitten.', picture: '7-public.svg' };
+  const publish = (change = {}) => p.run(['update', '-'], [{ id: '#7', public: { ...pub, ...change } }]);
+  fs.writeFileSync(path.join(p.dir, 'svg/7-public.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="5" height="5"/></svg>');
+  assert.match(publish().stderr, /only the user opens/);
+
+  const r = p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'discuss', choice: item(7).options[0], note: 'Geheim' } }));
+  assert.match(r.stdout, /## Publish for discussion \(1\)\n\nPublic repository: beispiel\/siddur-diskussion[\s\S]*## Implement now \(0\)/);
+  assert.equal(p.item(7).choice, undefined);
+  assert.deepEqual(labels(p.issue(7)), ['bug', 'intake:discuss', 'ios']);
+  assert.match(p.run(['build']).stderr, /CHECK #7: opened for discussion, but not published/);
+  for (const bad of [{ desc: '' }, { desc: 'Siehe #12' }, { desc: 'miriam@example.org' }, { picture: 'fehlt.svg' }]) assert.equal(publish(bad).status, 1);
+  assert.equal(p.db().public.length, 0);
+
+  assert.equal(publish().status, 0);
+  const [open] = p.db().public;
+  assert.match(open.body, /abgeschnitten\.\n\n\*\*.*\*\*\n\n1\. Name über zwei Zeilen, Uhrzeit darunter\n2\. [\s\S]*!\[Bild zum Vorschlag\]\(https:/);
+  assert.doesNotMatch(open.body, /Geheim|Gemeldet|intake|siddur-core/);
+  assert.equal(p.item(7).discussion, open.url);
+  assert.match(publish().stderr, /public already/);
+
+  p.change(d => {
+    d.public[0].comments = [{ author: { login: 'fremd' }, createdAt: '2026-12-22T09:00:00Z', body: 'Lieber kleiner.' }];
+    d.public.push({ number: 2, url: 'https://github.com/beispiel/siddur-diskussion/issues/2', title: 'Neue Idee', state: 'OPEN', comments: [] });
+  });
+  const b = p.run(['build']);
+  assert.match(b.stderr, /CHECK \S*diskussion\/issues\/2 "Neue Idee"/);
+  assert.doesNotMatch(b.stderr, /#7/);
+  assert.deepEqual(p.page().items[6].comments.map(c => c.by), ['mitarbeiter', 'fremd (öffentlich)']);
+
+  p.run(['apply', '-'], paste({ '#7': { from: 'discuss', status: 'now', choice: item(7).options[0], note: 'Geheim' } }));
+  assert.match(p.db().public[0].comments.at(-1).body, /^\*\*Entscheidung: wird umgesetzt\*\*\n\nName über zwei Zeilen, Uhrzeit darunter$/);
+  assert.equal(p.db().public[0].state, 'OPEN');
+  p.run(['apply', '-'], paste({ '#7': { from: 'now', status: 'rejected', note: 'Geheim' } }));
+  assert.equal(p.db().public[0].stateReason, 'NOT_PLANNED');
+  assert.doesNotMatch(JSON.stringify(p.db().public), /Geheim/);
+});
+
+test('the discussion never goes to a repository with code, and needs a named one', t => {
+  assert.match(project(t, { settings: { ...config(), discuss: 'beispiel/siddur-ios' } }).run(['build']).stderr, /separate public repository/);
+  const p = project(t);
+  assert.match(p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'discuss' } })).stdout, /Public repository: MISSING/);
+  assert.match(p.run(['update', '-'], [{ id: '#7', public: { title: 'x', desc: 'y' } }]).stderr, /"discuss" is missing/);
+});

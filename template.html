@@ -69,21 +69,21 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
 'use strict';
 const DATA = JSON.parse(document.getElementById('data').textContent);
 const t = {
-  tabs: { undecided: 'Offen', test: 'Zu testen', planned: 'Geplant', later: 'Später', closed: 'Erledigt' },
-  status: { new: 'Offen', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
-  act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
+  tabs: { undecided: 'Offen', discuss: 'In Diskussion', test: 'Zu testen', planned: 'Geplant', later: 'Später', closed: 'Erledigt' },
+  status: { new: 'Offen', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
+  act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
-  search: 'Suchen', issue: 'Issue', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
+  search: 'Suchen', issue: 'Issue', discussion: 'Öffentliche Diskussion', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
   result: 'Umgesetzt, bitte prüfen', resultDone: 'Umgesetzt', post: 'Bild nach der Umsetzung', pre: 'Bild von vor der Umsetzung',
   none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
   count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
   manual: 'Diesen Text in den Agent-Chat kopieren:', discard: 'Verwerfen', sure: 'Alle Entscheidungen auf dieser Seite verwerfen?',
   lead: 'Diese Entscheidungen mit `intake apply` übernehmen, dann dem ausgegebenen Brief folgen.'
 };
-const TABS = { undecided: ['new'], test: ['testable'], planned: ['now', 'next'], later: ['later'], closed: ['done', 'rejected'] };
+const TABS = { undecided: ['new'], discuss: ['discuss'], test: ['testable'], planned: ['now', 'next'], later: ['later'], closed: ['done', 'rejected'] };
 // action -> resulting status; refine and rework only make sense with a note
-const RESULT = { now: 'now', next: 'next', later: 'later', rejected: 'rejected', refine: 'new', done: 'done', rework: 'now' };
-const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', 'refine'];
+const RESULT = { now: 'now', next: 'next', later: 'later', rejected: 'rejected', discuss: 'discuss', refine: 'new', done: 'done', rework: 'now' };
+const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', ...(it.status === 'discuss' ? [] : ['discuss']), 'refine'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -145,7 +145,7 @@ function card(it) {
       <label>${t.note}<textarea dir="auto">${esc(d.note)}</textarea></label>
       <div class="acts">${actionsFor(it).map(a => `<button data-act="${a}" aria-pressed="${d.act === a}">${t.act[a]}</button>`).join('')}</div>
       <p class="hint" role="alert"></p>
-      <div class="dim"><a href="${esc(it.url)}" target="_blank" rel="noopener">${t.issue} ${esc(it.id)}</a> · ${sourceHtml(it.source)}</div></div></details>`;
+      <div class="dim"><a href="${esc(it.url)}" target="_blank" rel="noopener">${t.issue} ${esc(it.id)}</a>${it.discussion ? ` · <a href="${esc(it.discussion)}" target="_blank" rel="noopener">${t.discussion}</a>` : ''} · ${sourceHtml(it.source)}</div></div></details>`;
 }
 
 function render() {
@@ -190,7 +190,7 @@ $('list').addEventListener('click', e => {
 $('discard').onclick = () => { if (confirm(t.sure)) { drafts = {}; persist(); render(); } };
 $('copy').onclick = async () => {
   // An untouched recommendation only counts as a choice once the item is actually planned.
-  const choice = (it, d) => ['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal] ? undefined : d.choice || undefined;
+  const choice = (it, d) => d.act === 'discuss' ? undefined : ['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal] ? undefined : d.choice || undefined;
   const decisions = Object.fromEntries(decided().map(([id, d]) =>
     [id, { from: byId[id].status, status: RESULT[d.act], choice: choice(byId[id], d), note: d.note.trim() || undefined }]));
   const text = `${t.lead}\n\n\`\`\`json\n${JSON.stringify({ project: DATA.project, decisions }, null, 2)}\n\`\`\`\n`;
