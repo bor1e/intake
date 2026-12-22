@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+// Stands in for "gh" in the tests: keeps issues and labels in $FAKE_GH and logs every write. Never touches the network.
+import fs from 'node:fs';
+const file = process.env.FAKE_GH;
+const db = JSON.parse(fs.readFileSync(file, 'utf8'));
+const [group, cmd, ...args] = process.argv.slice(2);
+const all = name => args.flatMap((a, i) => a === name ? [args[i + 1]] : a.startsWith(`${name}=`) ? [a.slice(name.length + 1)] : []);
+const need = l => { if (!db.labels.includes(l)) { console.error(`label ${l} not found`); process.exit(1); } return { name: l }; };
+const stdin = () => fs.readFileSync(0, 'utf8');
+if (db.failOn === cmd) { console.error('simulated failure'); process.exit(1); }
+if (all('-R')[0] !== 'beispiel/siddur-core') { console.error('wrong repository'); process.exit(1); }
+const issue = db.issues.find(i => i.number === Number(args[0]));
+const run = {
+  'label list': () => console.log(JSON.stringify(db.labels.map(name => ({ name })))),
+  'label create': () => db.labels.push(args[0]),
+  'issue list': () => console.log(JSON.stringify(db.issues)),
+  'issue create': () => {
+    const number = Math.max(0, ...db.issues.map(i => i.number)) + 1, url = `https://github.com/beispiel/siddur-core/issues/${number}`;
+    db.issues.push({ number, url, title: all('--title')[0], body: stdin(), labels: all('--label').map(need), state: 'OPEN', stateReason: '', createdAt: '2026-12-22T09:00:00Z', author: { login: 'bot' } });
+    console.log(url);
+  },
+  'issue edit': () => {
+    issue.title = all('--title')[0]; issue.body = stdin();
+    issue.labels = issue.labels.filter(l => !all('--remove-label').includes(l.name)).concat(all('--add-label').map(need));
+  },
+  'issue close': () => { issue.state = 'CLOSED'; issue.stateReason = all('--reason')[0] === 'completed' ? 'COMPLETED' : 'NOT_PLANNED'; },
+  'issue reopen': () => { issue.state = 'OPEN'; issue.stateReason = 'REOPENED'; },
+  'issue comment': () => (issue.comments ??= []).push(stdin())
+}[`${group} ${cmd}`];
+if (!run) { console.error(`unexpected: gh ${group} ${cmd}`); process.exit(1); }
+run();
+if (cmd !== 'list') db.writes = (db.writes ?? 0) + 1;
+fs.writeFileSync(file, JSON.stringify(db));
