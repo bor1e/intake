@@ -215,8 +215,10 @@ function add(dir, input) {
   if (new Set(pictures.values()).size < pictures.size) errs.push('each request needs its own picture');
   // Similar words do not show duplicates (measured on real issues), so the agent has to compare the meaning and say what it found.
   if (uncompared.length) {
-    errs.push(...uncompared.map(title => `"${title}": "distinct" is missing: compare it with the open issues and the other new requests. Same cause or same fix: extend that issue with "update". Otherwise name the closest one and the difference`));
-    console.error(['Open issues:', ...data.items.filter(i => !['done', 'rejected'].includes(i.status)).map(i => `  ${i.id} ${i.type} · ${i.title}`), 'New requests:', ...fresh.map(i => `  ${i.type} · ${i.title}`)].join('\n'));
+    errs.push(...uncompared.map(title => `"${title}": "distinct" is missing: compare it with the open and closed issues and the other new requests (SKILL.md, step 1). Otherwise name the closest one and the difference`));
+    const isClosed = i => ['done', 'rejected'].includes(i.status);
+    console.error(['Open issues:', ...data.items.filter(i => !isClosed(i)).map(i => `  ${i.id} ${i.type} · ${i.title}`),
+      'Closed issues:', ...data.items.filter(isClosed).map(i => `  ${i.id} ${i.status} · ${i.title}`), 'New requests:', ...fresh.map(i => `  ${i.type} · ${i.title}`)].join('\n'));
   }
   if (errs.length) fail(...errs, 'nothing was created');
   const pngs = new Map([...pictures].map(([it, name]) => [it, toPng(path.join(dir, 'svg', name))]));

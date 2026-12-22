@@ -43,7 +43,11 @@ Read the source the user names: pasted text, screenshots, or the TestFlight feed
 - `desc` has four parts: who reported it, their exact words as a quote, what the screenshot shows, and your own reading, kept apart.
 - Name reporters by first name and initial (`Joshua F.`), or `anonym`. Never write an e-mail address, a phone number or a full name into an issue: its history stays visible. This also applies to screenshots. The `source` leads back to the original.
 - If somebody else reports the same problem, add their `Gemeldet von` line to the existing issue instead of creating a second one.
-- Compare each request with the open issues **and** with the others you are about to create, by meaning, not by words. Would the same fix settle both, or would the user decide the same thing twice? Then it is one issue: extend the existing one with `update`. Otherwise write into `distinct` which one is closest and what is different. It is not stored; `add` refuses requests without it.
+- Compare each request with **all** issues, open and closed, and with the others you are about to create, by meaning, not by words. Would the same fix settle both, or would the user decide the same thing twice? Then it is one issue: extend the existing one with `update`. Otherwise write into `distinct` which one is closest and what is different. It is not stored; `add` refuses requests without it.
+- If the match is closed, do not silently drop the report:
+  - `rejected`: create nothing. Tell the user that they decided this before, with their note, and ask only if the report brings something new.
+  - `done`, and the reporter's build is older than the fix: create nothing. Tell the user it is fixed and from which build on.
+  - `done`, and the build contains the fix, or you cannot tell: create a new issue that starts with `Wieder aufgetreten, siehe #12`, and say which build it was.
 - A rule and the single bug it comes from are one issue, of type `rule`: put the report, the screenshot and the cause into it. Create the bug separately only if it needs a decision of its own.
 - One request per issue. Split feedback that contains two; both keep the same `source`, each gets the screenshot it is about, and each names the other (`Gehört zu #25`).
 - `type` is `bug`, `request` or `text` (wording, niqqud, transliteration). `rule` is for step 3.

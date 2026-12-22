@@ -128,8 +128,8 @@ test('add wants every request compared with the open issues first', t => {
   const p = project(t);
   const r = p.run(['add', '-'], [request, { ...request, title: 'Second', distinct: undefined }]);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /Open issues:[\s\S]*#7 bug · Kleines Widget[\s\S]*New requests:[\s\S]*New one[\s\S]*"Second": "distinct" is missing/);
-  assert.doesNotMatch(r.stderr, /#1 |"New one": "distinct"/); // closed issues and compared requests are not listed as a problem
+  assert.match(r.stderr, /Open issues:[\s\S]*#7 bug · Kleines Widget[\s\S]*Closed issues:\n  #1 done · [^\n]*\n  #2 rejected · [\s\S]*New requests:[\s\S]*New one[\s\S]*"Second": "distinct" is missing/);
+  assert.doesNotMatch(r.stderr, /"New one": "distinct"/); // already compared
   assert.equal(p.db().writes, undefined);
   p.run(['add', '-'], [request]);
   assert.doesNotMatch(p.issue(10).body, /distinct|Am nächsten/);
