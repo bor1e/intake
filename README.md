@@ -8,7 +8,9 @@
  COLLECT             REFINE                  DECIDE                 IMPLEMENT
  chat, TestFlight,   agent adds options,     you click Now, Next,   agent gets a brief
  issues, PRs     ──▶ a recommendation    ──▶ Later, Reject or   ──▶ and builds what you
- (agent)             and a picture           Refine                 decided
+ (agent)             and a picture, and      Refine                 decided
+                     looks for the rule
+                     behind the requests
                          ▲                      │
                          └────── Refine ────────┘
 ```
@@ -64,6 +66,10 @@ now ──▶ testable ──▶ done                    built, then accepted by
 The status answers "if" and "when" together, so there is no separate priority, horizon or roadmap field. "How" is the chosen option plus your note.
 
 A bug or text error needs its scenario from the feature set (`"spec": "FS-02.1"`) before it can be `testable` or `done`. The brief says so when it is missing.
+
+## General rules, not only single fixes
+
+After each batch the agent compares the last 10 requests with the whole feature set. If two or more have the same cause, it proposes the rule behind them as an item of type `rule`. You decide on it like on any request. An accepted rule becomes a scenario `FS-00.x` that applies everywhere, and later requests of that kind no longer need a decision.
 
 ## Left out on purpose
 

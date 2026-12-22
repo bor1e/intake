@@ -12,7 +12,7 @@ const USAGE = `intake — collect requests, decide if/when/how, hand over to imp
 
   dir holds intake.json and svg/ (default: docs/intake); "-" reads stdin`;
 
-const TYPES = ['bug', 'request', 'text'];
+const TYPES = ['bug', 'request', 'text', 'rule'];
 const STATUSES = ['new', 'now', 'next', 'later', 'rejected', 'testable', 'done'];
 const KEYS = ['id', 'type', 'status', 'title', 'desc', 'platforms', 'spec', 'source', 'created',
   'question', 'options', 'proposal', 'reason', 'choice', 'note', 'decided'];
@@ -53,6 +53,10 @@ export function validate(data) {
     if (it.spec !== undefined) check(/^FS-\d+\.\d+$/.test(it.spec), 'spec must look like FS-02.1');
     // Spec-first rule: a bug or text error may not count as built without its scenario.
     check(it.spec || it.type === 'request' || !['testable', 'done'].includes(it.status), `a ${it.type} needs its "spec" (FS-xx.y) before it is ${it.status}`);
+
+    // One case is an anecdote. A general rule has to cite at least two requests or scenarios.
+    check(it.type !== 'rule' || new Set(String(it.desc).match(/\b(HUB-\d+|FS-\d+\.\d+)\b/g)).size >= 2,
+      'a rule must cite at least two requests or scenarios (HUB-xx, FS-xx.y) in "desc"');
 
     const opts = it.options ?? [];
     if (it.options !== undefined || it.question !== undefined) {
@@ -101,6 +105,8 @@ function add(dir, input) {
     console.log(`added ${id} "${req.title}"`);
   }
   save(dir, data);
+  console.log('\nBig picture: which general rule is behind the last 10 requests? (SKILL.md, step 3)');
+  for (const i of data.items.filter(i => i.type !== 'rule').slice(-10)) console.log(`  ${i.id} ${i.spec ?? 'no spec'} ${i.title}`);
 }
 
 const svgPath = (dir, id) => path.join(dir, 'svg', `${id}.svg`);
@@ -168,7 +174,7 @@ function brief(dir) {
   ].filter(l => l !== undefined && l !== false);
 
   const refine = by('new').filter(i => i.note);
-  const now = by('now');
+  const now = by('now').sort((a, b) => (b.type === 'rule') - (a.type === 'rule')); // rules shape the other fixes
   const next = by('next');
   console.log([
     `# Intake brief · ${project}`, '',

@@ -118,6 +118,28 @@
       ],
       "proposal": 0,
       "reason": "Verkleinerte Schrift wird bei den längsten Namen unlesbar."
+    },
+    {
+      "id": "HUB-08",
+      "type": "rule",
+      "status": "new",
+      "title": "Hebräisch, Deutsch und Umschrift sind überall gleichwertig",
+      "desc": "Aus HUB-04 (Suche findet Niqqud nicht) und HUB-06 (Überschrift fehlt in der Umschrift).\n\nGegeben: ein Inhalt liegt in drei Spuren vor.\nWenn: er angezeigt oder gesucht wird.\nDann: verhalten sich alle drei Spuren gleich, und keine hat weniger Inhalt.\n\nNoch nicht geprüft: Web.",
+      "platforms": [
+        "web",
+        "core",
+        "ios",
+        "android"
+      ],
+      "source": "Regel aus HUB-04, HUB-06",
+      "created": "2026-12-21",
+      "question": "Wie weit gilt die Regel?",
+      "options": [
+        "Für alle Gebetstexte und die Suche",
+        "Nur für Gebetstexte"
+      ],
+      "proposal": 0,
+      "reason": "Einer der beiden Fälle betrifft die Suche."
     }
   ]
 }

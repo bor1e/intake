@@ -66,7 +66,7 @@ const t = {
   tabs: { undecided: 'Offen', test: 'Zu testen', planned: 'Geplant', later: 'Später', closed: 'Erledigt' },
   status: { new: 'Offen', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
   act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
-  type: { bug: 'Fehler', request: 'Wunsch', text: 'Text' },
+  type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
   search: 'Suchen', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
   none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
   count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
@@ -86,8 +86,14 @@ const byId = Object.fromEntries(DATA.items.map(i => [i.id, i]));
 const KEY = 'intake:' + DATA.project;
 const fingerprint = it => JSON.stringify({ ...it, svg: undefined });
 let drafts = {};
-try { drafts = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* storage blocked in some previews */ }
-for (const id in drafts) if (!byId[id] || drafts[id].base !== fingerprint(byId[id])) delete drafts[id];
+function restore() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* storage blocked in some previews */ }
+  for (const id in saved) if (byId[id] && saved[id].base === fingerprint(byId[id])) drafts[id] ??= saved[id];
+  if (Object.keys(drafts).length) { openFirst(); render(); }
+}
+// Chromium can report an empty store on file:// pages that read it before or during "load".
+addEventListener('load', () => setTimeout(restore, 100));
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(drafts)); } catch { /* same */ } };
 const view = it => drafts[it.id] || { choice: it.choice ?? it.options?.[it.proposal] ?? '', note: it.note || '' };
 const edit = (id, change) => { drafts[id] = { base: fingerprint(byId[id]), ...view(byId[id]), ...change }; persist(); };

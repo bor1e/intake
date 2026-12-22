@@ -48,23 +48,33 @@ test('a bug needs its FS scenario before it counts as built', () => {
   assert.deepEqual(validate(data), []);
 });
 
+test('a rule cites at least two cases', () => {
+  const data = example();
+  const rule = data.items.find(i => i.type === 'rule');
+  rule.desc = 'Nur aus HUB-04, und nochmal HUB-04.';
+  assert.match(validate(data).join(), /HUB-08: a rule must cite at least two/);
+});
+
 test('add continues the IDs, forces status new and skips known machine sources only', t => {
   const p = project(t);
   const batch = JSON.stringify([{ ...request, id: 'HUB-01', status: 'done' }, { ...request, title: 'Same report, second request' }]);
-  assert.equal(p.run(['add', '-'], batch).status, 0);
-  assert.equal(p.item('HUB-08').status, 'new');
-  assert.equal(p.item('HUB-09').title, 'Same report, second request');
-  assert.match(p.run(['add', '-'], batch).stdout, /skipped "New one".*HUB-0[89]/);
-  assert.equal(p.item('HUB-10'), undefined);
+  const first = p.run(['add', '-'], batch);
+  assert.equal(first.status, 0);
+  assert.match(first.stdout, /Big picture[\s\S]*HUB-10 no spec Same report/);
+  assert.doesNotMatch(first.stdout, /HUB-08/); // rules are not evidence for rules
+  assert.equal(p.item('HUB-09').status, 'new');
+  assert.equal(p.item('HUB-10').title, 'Same report, second request');
+  assert.match(p.run(['add', '-'], batch).stdout, /skipped "New one".*HUB-(09|10)/);
+  assert.equal(p.item('HUB-11'), undefined);
   p.run(['add', '-'], JSON.stringify([{ ...request, source: 'Chat 14.12.' }]));
-  assert.equal(p.item('HUB-10').source, 'Chat 14.12.');
+  assert.equal(p.item('HUB-11').source, 'Chat 14.12.');
 });
 
 test('add writes nothing when one request is invalid', t => {
   const p = project(t);
   const r = p.run(['add', '-'], JSON.stringify([request, { ...request, type: 'idea' }]));
   assert.equal(r.status, 1);
-  assert.equal(p.item('HUB-08'), undefined);
+  assert.equal(p.item('HUB-09'), undefined);
 });
 
 test('apply records if, when and how, and prints the brief', t => {
