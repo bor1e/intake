@@ -431,9 +431,9 @@ test('a comment after the decision brings the request back', t => {
   assert.deepEqual(isNew(7), []); // the older comment was known
   for (const nr of [7, 6, 5]) say(nr, 'Neuer Vorschlag', 23);
   say(9, 'Noch nicht entschieden', 23);
-  assert.deepEqual([7, 6, 5, 9].map(nr => isNew(nr).length), [1, 1, 0, 0]);
+  assert.deepEqual([7, 6, 5, 9].map(nr => isNew(nr).length), [1, 1, 1, 0]);
   const b = p.run(['build']);
-  assert.match(b.stdout, /NEW COMMENT #6 \(rejected\)[^\n]*anna, 2026-12-23\nNEW COMMENT #7 \(later\)/);
+  assert.match(b.stdout, /NEW COMMENT #5 \(discuss\)[^\n]*\nNEW COMMENT #6 \(rejected\)[^\n]*anna, 2026-12-23\nNEW COMMENT #7 \(later\)/);
   assert.match(p.run(['brief']).stdout, /## New comments since the decision \(2\)[\s\S]*Status: later\n### #7[\s\S]*NEW comment by anna, 2026-12-23:\n> Neuer Vorschlag/);
   p.run(['update', '-'], [{ id: '#7', title: 'Verfeinert' }]);
   assert.equal(isNew(7).length, 1); // only the user's decision clears it
@@ -477,4 +477,25 @@ test('commenters get one reply after the decision', t => {
   assert.match(answers(decide('next', 'now', 25, 4)), /Mention: @anna · /);
   say('bot', 'Danke dir, Anna!', 26, true); // answered by hand
   assert.match(answers(p.run(['brief'])), /commenters \(0\)/);
+});
+
+test('comments on pull requests appear on their request', t => {
+  const p = project(t);
+  const c = (login, body, day, more) => ({ author: { login, __typename: 'User' }, body, createdAt: `2026-12-${day}T09:00:00Z`, viewerDidAuthor: false, ...more });
+  const pull = (repo, number, body, comments, reviews = []) => p.change(d => ((d.pulls ??= {})[repo] ??= []).push({ number, title: `PR ${number}`, url: `https://github.com/${repo}/pull/${number}`, state: 'OPEN', body, comments: { nodes: comments }, reviews: { nodes: reviews.map(r => ({ ...r, comments: { nodes: r.comments ?? [] } })) } }));
+  const shown = nr => (p.page().items.find(i => i.id === `#${nr}`).comments ?? []).filter(x => x.by.includes('PR'));
+  const ios = config().repos.ios, core = config().repo, name = ios.split('/')[1];
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'later' } }));
+  p.change(d => { d.issues.find(i => i.number === 9).body = `Siehe ${name}#30.\n\n${d.issues.find(i => i.number === 9).body}`; });
+  pull(ios, 3, `Refs ${core}#7`, [c('anna', 'Vorher', 21), c('dep', 'Bump', 23, { author: { login: 'dep', __typename: 'Bot' } })], [c('ben', '', 23, { comments: [c('ben', 'Zu breit', 23, { path: 'Widget.swift' })] })]);
+  pull(ios, 30, 'Closes #7', [c('carl', 'Nur zu 9', 23)]); // #7 of the app repository
+  pull(core, 40, 'Fixes #6', [c('dora', 'Zu 6', 23)]);
+  pull(ios, 5, 'Nichts', [c('emil', 'Hallo?', 23)]);
+  pull(ios, 6, 'Nichts', [c('emil', 'Hallo?', 22), c('bot', 'Ja.', 23, { viewerDidAuthor: true })]);
+  const b = p.run(['build']);
+  assert.equal(b.status, 0, b.stderr);
+  assert.deepEqual(shown(7).map(x => [x.by, x.text, !!x.isNew]), [[`anna (PR ${name}#3)`, 'Vorher', false], [`ben (PR ${name}#3)`, 'Widget.swift:\nZu breit', true]]);
+  assert.deepEqual([9, 6].map(nr => shown(nr).map(x => x.text)), [['Nur zu 9'], ['Zu 6']]);
+  assert.match(b.stderr, /CHECK \S*pull\/5 "PR 5": comments by emil/);
+  assert.doesNotMatch(b.stderr, /pull\/(3|6|30|40) /);
 });

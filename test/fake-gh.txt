@@ -16,6 +16,11 @@ const text = () => {
   }
   return body;
 };
+if (group === 'api') {
+  const [owner, name] = ['owner', 'name'].map(k => all('-f').find(a => a.startsWith(`${k}=`)).slice(k.length + 1));
+  console.log((db.pulls?.[`${owner}/${name}`] ?? []).map(p => JSON.stringify(p)).join('\n'));
+  process.exit(0);
+}
 if (db.failOn === cmd) { console.error('simulated failure'); process.exit(1); }
 const repo = all('-R')[0];
 if (!['beispiel/siddur-core', 'beispiel/siddur-diskussion'].includes(repo)) { console.error('wrong repository'); process.exit(1); }

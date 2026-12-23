@@ -87,11 +87,11 @@ The status answers "if" and "when" together, so there is no separate priority, h
 
 ## When somebody comments later
 
-A comment that is newer than your last decision brings the request back under **Offen**, marked **Neuer Kommentar**, also if it is planned, closed or rejected. Your decision stands until you decide again; any new decision, even the same one, clears the mark. If the comment arrives after the page was built, `apply` skips the decision instead of hiding the comment. Requests in public discussion are not marked, because comments are expected there.
+A comment that is newer than your last decision brings the request back under **Offen**, marked **Neuer Kommentar**, also if it is planned, closed or rejected. Your decision stands until you decide again; any new decision, even the same one, clears the mark. If the comment arrives after the page was built, `apply` skips the decision instead of hiding the comment. Requests in public discussion stay under **In Diskussion**. A red number on that tab, and in the title of the browser tab, counts those with comments you have not read yet; opening the request marks them as read on that device.
 
 Once you have decided, `apply` lists the people who are waiting for an answer. The agent writes each of them one reply under your name, with an @mention: warm, calm and positive, with a small joke where it fits. If you answer on GitHub yourself, no second reply is written, and your own comments never count as new. In a public discussion, `apply` thanks and mentions everybody who took part.
 
-Only the repository that holds the issues is read. Keep one issue per topic, so that comments do not end up in an app repository.
+Comments and reviews on pull requests in any of the `repos` are shown the same way, marked `(PR siddur-ios#17)`, if the pull request names the request (`Refs owner/repo#7`) or the request names the pull request. For an open pull request that belongs to no request, `build` prints a `CHECK` line until you answer there. Issues in the app repositories are not read, so keep one issue per topic.
 
 ## A closer look before deciding
 
