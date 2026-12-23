@@ -34,6 +34,9 @@ summary small{grid-column:1}
 .pic{display:block;max-width:100%;max-height:560px;margin:12px 0;border-radius:8px}
 .result{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;padding:10px 14px;border-left:3px solid var(--ok);background:var(--soft);border-radius:0 8px 8px 0}
 .comment{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;padding:8px 14px;border-left:3px solid var(--line)}
+.urgent{background:var(--bad);color:var(--card);font-weight:700;border-radius:99px;padding:1px 8px}
+.acts .fast{color:var(--bad)}
+.acts .fast[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:var(--card)}
 .new{color:var(--bad);font-weight:600}
 .tabs .count{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--bad);color:var(--card);font-size:12px;line-height:20px;font-weight:700;text-align:center}
 .comment.isnew{border-left-color:var(--bad)}
@@ -81,11 +84,13 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
   .body{padding:2px 12px 12px}
   .opt{padding:12px}
   .acts{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 -12px;padding:8px 12px;background:var(--card);border-top:1px solid var(--line)}
-  .acts button{padding:0 2px;min-height:44px;font-size:13px;line-height:1.2}
+  .acts button{padding:0 2px;min-height:44px;font-size:12px;line-height:1.2}
   .acts button:last-child:nth-child(4n+3),.acts:has(:nth-child(2):last-child) button{grid-column:span 2}
   .acts button:last-child:nth-child(4n+6){grid-column:span 3}
   body:has(.bar:not([hidden])) .acts{bottom:64px}
   .bar{padding:10px;min-height:64px;font-size:14px}
+  .bar{gap:8px}
+  .bar button{font-size:13px;padding:7px 9px;white-space:nowrap}
 }
 </style></head><body>
 <main>
@@ -105,6 +110,7 @@ const t = {
   tabs: { undecided: 'Offen', discuss: 'In Diskussion', test: 'Zu testen', planned: 'Geplant', later: 'Später', closed: 'Erledigt' },
   status: { new: 'Offen', look: 'Varianten in Arbeit', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
   act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', look: 'Genauer ansehen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
+  urgent: 'Eilig', notUrgent: 'Nicht mehr eilig', prepared: 'Lösung vorbereitet, noch nicht übernommen',
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
   search: 'Suchen', issue: 'Issue', discussion: 'Öffentliche Diskussion', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, newComment: 'Neuer Kommentar', unread: n => n === 1 ? '1 mit neuen Kommentaren' : `${n} mit neuen Kommentaren`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen', variant: 'Variante',
   result: 'Umgesetzt, bitte prüfen', resultDone: 'Umgesetzt', post: 'Bild nach der Umsetzung', pre: 'Bild von vor der Umsetzung',
@@ -121,6 +127,12 @@ const RESULT = { now: 'now', next: 'next', later: 'later', rejected: 'rejected',
 const hasNews = it => (it.comments ?? []).some(c => c.isNew);
 const inTab = (it, k) => TABS[k].includes(it.status) || (k === 'undecided' && it.status !== 'discuss' && hasNews(it));
 const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', ...['look', 'discuss'].filter(a => a !== it.status), 'refine'];
+
+// The fast lane is not a decision of its own: the agent prepares the fix, the user still decides.
+const isUrgent = it => it.urgent === true && ['new', 'now', 'testable'].includes(it.status);
+const KEEPS_URGENT = ['now', 'refine', 'rework'];
+const flagged = it => !!view(it).urgent !== isUrgent(it);
+const touched = it => !!view(it).act || flagged(it);
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -142,16 +154,16 @@ function restore() {
 // Chromium can report an empty store on file:// pages that read it before or during "load".
 addEventListener('load', () => setTimeout(restore, 100));
 const persist = () => { if (!online) try { localStorage.setItem(KEY, JSON.stringify(drafts)); } catch { /* same */ } };
-const view = it => drafts[it.id] || { choice: it.choice ?? it.options?.[it.proposal] ?? '', note: it.note || '' };
+const view = it => drafts[it.id] || { choice: it.choice ?? it.options?.[it.proposal] ?? '', note: it.note || '', urgent: isUrgent(it) };
 const edit = (id, change) => { drafts[id] = { base: fingerprint(byId[id]), ...view(byId[id]), ...change }; persist(); online?.save(id, drafts[id], decision(id)); };
-const decided = () => Object.entries(drafts).filter(([, d]) => d.act);
+const decided = () => Object.entries(drafts).filter(([id]) => touched(byId[id]));
 
 // An untouched recommendation only counts as a choice once the item is actually planned.
 function decision(id) {
   const it = byId[id], d = drafts[id];
-  if (!d?.act) return null;
-  const open = ['look', 'discuss'].includes(d.act) || (['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal]);
-  return { from: it.status, status: RESULT[d.act], choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined, seen: (it.comments ?? []).filter(c => !c.mine).length };
+  if (!d || !touched(it)) return null;
+  const open = !d.act ? d.choice === it.options?.[it.proposal] && !it.choice : ['look', 'discuss'].includes(d.act) || (['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal]);
+  return { from: it.status, status: d.act ? RESULT[d.act] : undefined, urgent: !!d.urgent, choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined, seen: (it.comments ?? []).filter(c => !c.mine).length };
 }
 
 // Opening a request in discussion marks its comments as read, on this device.
@@ -176,7 +188,7 @@ function visible() {
   return DATA.items
     .filter(it => inTab(it, tab) && (!p || it.platforms.includes(p)) &&
       (!q || `${it.id} ${it.title} ${it.desc} ${it.result ?? ''} ${it.source} ${(it.comments ?? []).map(c => c.text).join(' ')}`.toLowerCase().includes(q)))
-    .sort((a, b) => TABS[tab].indexOf(a.status) - TABS[tab].indexOf(b.status) || unread(b) - unread(a) || b.created.localeCompare(a.created) || num(b) - num(a));
+    .sort((a, b) => isUrgent(b) - isUrgent(a) || TABS[tab].indexOf(a.status) - TABS[tab].indexOf(b.status) || unread(b) - unread(a) || b.created.localeCompare(a.created) || num(b) - num(a));
 }
 
 function sourceHtml(s) {
@@ -193,19 +205,19 @@ function card(it) {
   const pic = it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : '';
   return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
     <summary><b dir="auto">${esc(it.title)}</b>
-      <small>${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}${(it.status === 'discuss' ? unread(it) : hasNews(it)) ? ` · <span class="new">${t.newComment}</span>` : ''}</small>
-      <span class="badge${d.act ? ' set' : ''}">${d.act ? '→ ' + t.act[d.act] : it.status === 'new' && it.note ? t.act.refine : t.status[it.status]}</span></summary>
+      <small>${isUrgent(it) ? `<span class="urgent">${t.urgent}</span> ` : ''}${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}${(it.status === 'discuss' ? unread(it) : hasNews(it)) ? ` · <span class="new">${t.newComment}</span>` : ''}</small>
+      <span class="badge${touched(it) ? ' set' : ''}">${touched(it) ? '→ ' + [d.act && t.act[d.act], (flagged(it) || d.urgent) && (d.urgent ? t.urgent : d.act && !KEEPS_URGENT.includes(d.act) ? '' : t.notUrgent)].filter(Boolean).join(' · ') : it.status === 'new' && it.note ? t.act.refine : t.status[it.status]}</span></summary>
     <div class="body">
-      ${it.result ? `<div class="result" dir="auto"><b>${it.status === 'testable' ? t.result : t.resultDone}</b>${esc(it.result)}</div>` : ''}
-      ${it.status === 'testable' && pic ? `<figure>${pic}<figcaption class="dim">${it.post ? t.post : t.pre}</figcaption></figure>` : ''}
+      ${it.result ? `<div class="result" dir="auto"><b>${it.status === 'testable' ? t.result : ['new', 'now'].includes(it.status) ? t.prepared : t.resultDone}</b>${esc(it.result)}</div>` : ''}
+      ${(it.status === 'testable' || it.post) && pic ? `<figure>${pic}<figcaption class="dim">${it.post ? t.post : t.pre}</figcaption></figure>` : ''}
       <p class="desc" dir="auto">${esc(it.desc)}</p>
-      ${it.status === 'testable' ? '' : pic}
+      ${it.status === 'testable' || it.post ? '' : pic}
       ${(it.comments ?? []).map(c => `<div class="comment${c.isNew ? ' isnew' : ''}" dir="auto"><b>${c.isNew ? `<span class="new">${t.newComment}</span> · ` : ''}${esc(c.by)} · ${esc(c.date)}</b>${esc(c.text)}</div>`).join('')}
       ${it.options ? `<fieldset><legend dir="auto">${esc(it.question)}</legend>
         <div class="${it.variants ? 'shots' : ''}">${it.options.map((o, i) => it.variants ? `<div>${shot(i)}${radio(o, `${i + 1}. ${o}`, i === it.proposal)}</div>` : radio(o, o, i === it.proposal)).join('')}</div>${radio('', t.other)}
         ${it.reason ? `<div class="dim" dir="auto">${t.rec}: ${esc(it.reason)}</div>` : ''}</fieldset>` : ''}
       <label>${t.note}<textarea dir="auto">${esc(d.note)}</textarea></label>
-      <div class="acts">${actionsFor(it).map(a => `<button data-act="${a}" aria-pressed="${d.act === a}">${t.act[a]}</button>`).join('')}</div>
+      <div class="acts">${actionsFor(it).map(a => `<button data-act="${a}" aria-pressed="${d.act === a}">${t.act[a]}</button>`).join('')}${['testable', 'done'].includes(it.status) ? '' : `<button class="fast" data-urgent aria-pressed="${!!d.urgent}">${t.urgent}</button>`}</div>
       <p class="hint" role="alert"></p>
       <div class="dim"><a href="${esc(it.url)}" target="_blank" rel="noopener">${t.issue} ${esc(it.id)}</a>${it.discussion ? ` · <a href="${esc(it.discussion)}" target="_blank" rel="noopener">${t.discussion}</a>` : ''} · ${sourceHtml(it.source)}</div></div></details>`;
 }
@@ -226,7 +238,7 @@ function render() {
 function showCount() { $('count').textContent = t.count(decided().length) + (online ? ` · ${t[online.state]}` : ''); }
 if (online) online.onstate = showCount;
 
-function openFirst() { openId = visible().find(i => !view(i).act)?.id ?? null; }
+function openFirst() { openId = visible().find(i => !touched(i))?.id ?? null; }
 
 function decide(it, act, cardEl) {
   const d = view(it);
@@ -236,10 +248,11 @@ function decide(it, act, cardEl) {
   cardEl.querySelector('.hint').textContent = problem;
   cardEl.querySelector('textarea').classList.toggle('need', !!problem);
   if (problem) return cardEl.querySelector('textarea').focus();
-  edit(it.id, { act: d.act === act ? undefined : act });
+  // Urgent and "later" exclude each other. Taking the decision back restores the mark.
+  edit(it.id, d.act === act ? { act: undefined, urgent: d.urgent || isUrgent(it) } : { act, urgent: d.urgent && KEEPS_URGENT.includes(act) });
   if (drafts[it.id].act) {
     const list = visible(), at = list.indexOf(it);
-    openId = [...list.slice(at + 1), ...list.slice(0, at)].find(i => !view(i).act)?.id ?? null;
+    openId = [...list.slice(at + 1), ...list.slice(0, at)].find(i => !touched(i))?.id ?? null;
   }
   render();
   const next = document.querySelector(`[data-id="${openId ?? it.id}"] summary`);
@@ -258,6 +271,14 @@ $('list').addEventListener('click', e => {
   if (e.target.matches('.pic')) { $('zoom').firstChild.src = e.target.src; $('zoom').className = e.target.naturalHeight > e.target.naturalWidth ? 'tall' : ''; $('zoom').showModal(); }
   const b = e.target.closest('[data-act]'), el = b?.closest('[data-id]');
   if (b) decide(byId[el.dataset.id], b.dataset.act, el);
+  const fast = e.target.closest('[data-urgent]');
+  if (fast) {
+    const it = byId[fast.closest('[data-id]').dataset.id], d = view(it), urgent = !d.urgent;
+    edit(it.id, { urgent, act: urgent && !KEEPS_URGENT.includes(d.act) ? undefined : d.act });
+    openId = it.id;
+    render();
+    document.querySelector(`[data-id="${it.id}"] [data-urgent]`).focus({ preventScroll: true });
+  }
 });
 $('discard').onclick = () => { if (confirm(t.sure)) { for (const id in drafts) online?.save(id, null, null); drafts = {}; persist(); render(); } };
 $('copy').onclick = async () => {

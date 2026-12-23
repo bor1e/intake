@@ -46,7 +46,7 @@ Decide on the page, click **Entscheidungen kopieren**, and paste the result into
 
 | Intake | GitHub |
 |---|---|
-| Status | Label `intake:look`, `intake:discuss`, `intake:now`, `intake:next`, `intake:later`, `intake:testable`; none means undecided |
+| Status | Label `intake:look`, `intake:discuss`, `intake:now`, `intake:next`, `intake:later`, `intake:testable`; none means undecided. `intake:urgent` marks the fast lane |
 | Done, rejected | Closed as completed, closed as not planned |
 | Type and platforms | Labels `bug`, `enhancement`, `text`, `rule`, and `web`, `core`, `ios`, `android` |
 | Question, options, choice, note, result | One `intake` block at the end of the issue text |
@@ -84,6 +84,15 @@ now ──▶ testable ──▶ done                    built and checked, then
 ```
 
 The status answers "if" and "when" together, so there is no separate priority, horizon or roadmap field. "How" is the chosen option plus your note.
+
+## Fast lane for urgent requests
+
+Click **Eilig** on a request, alone or together with **Jetzt**, or tell the agent that it is urgent. Only you set this mark. If somebody else sets the label on GitHub, `build` prints a `CHECK` line and nothing else happens.
+
+- **Eilig** alone: the agent prepares the fix at once on a draft pull request, with tests and a screenshot. Nothing is merged. The request stays on top under **Offen** with the prepared fix, and you decide: **Jetzt** brings it to the users, **Überarbeiten** sends it back, **Ablehnen** drops it.
+- **Eilig** and **Jetzt**: decided; the agent does it before everything else.
+
+Urgent requests stand first on the page and in the brief. The mark goes when the request is done, declined or put off.
 
 ## When somebody comments later
 
@@ -136,7 +145,7 @@ Intake replaces a much larger hub. These parts were hardly used, or something el
 | Left out | Instead |
 |---|---|
 | Votes, roles, helper view | One person decides |
-| Priority, horizon and roadmap | `now`, `next`, `later` |
+| Priority, horizon and roadmap | `now`, `next`, `later`, and one mark for urgent requests |
 | Event log per item | The comments of the issue |
 | Sign-off per platform | **Nachbessern** with a note that names the platform |
 | Other products, languages and ID schemes | One product, a German page |

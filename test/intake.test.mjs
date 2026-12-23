@@ -499,3 +499,43 @@ test('comments on pull requests appear on their request', t => {
   assert.match(b.stderr, /CHECK \S*pull\/5 "PR 5": comments by emil/);
   assert.doesNotMatch(b.stderr, /pull\/(3|6|30|40) /);
 });
+
+test('the fast lane prepares a fix before the decision, but decides nothing', t => {
+  const p = project(t);
+  const step = (cmd, data) => { const r = p.run([cmd, '-'], data); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+  const last = nr => p.issue(nr).comments.at(-1).body;
+  const lane = out => out.match(/## Fast lane[\s\S]*?(?=## New comments)/)[0];
+  p.change(d => d.issues.find(i => i.number === 6).labels.push({ name: 'intake:urgent' }));
+  assert.match(p.run(['build']).stderr, /CHECK #6: somebody labelled it intake:urgent/); // only the user decides that
+
+  const out = step('apply', paste({ '#7': { from: 'new', urgent: true } }));
+  assert.match(lane(out), /Fast lane \(1\)[\s\S]*NOT DECIDED: prepare[\s\S]*### #7[\s\S]*prepare the recommended option/);
+  assert.match(out, /## Implement now \(0\)/);
+  assert.deepEqual(labels(p.issue(7)), ['bug', 'intake:urgent', 'ios']);
+  assert.match(last(7), /^\*\*Eilig\*\*/);
+  assert.equal(p.item(7).choice, undefined);
+
+  step('update', [{ id: '#7', result: 'Vorbereitet: zwei Zeilen (Entwurf).' }]);
+  assert.match(last(7), /^\*\*Lösung vorbereitet, bitte entscheiden\*\*\n\nVorbereitet/);
+  assert.equal(p.item(7).status, 'new');
+  assert.equal((p.item(7).comments ?? []).length, (item(7).comments ?? []).length); // comments by intake are not shown
+  assert.match(p.run(['build']).stdout, /URGENT #7 .*waits for the decision/);
+  assert.match(lane(p.run(['brief']).stdout), /\(0\)[\s\S]*- #7 .* waits for the user/);
+
+  assert.match(lane(step('apply', paste({ '#7': { from: 'new', status: 'now', urgent: true, choice: item(7).options[0] } }))), /DECIDED: finish[\s\S]*Decided: Name über[\s\S]*Prepared already:\n> Vorbereitet/);
+  assert.match(last(7), /Entscheidung: Jetzt\*\*\n\nEilig/);
+  step('update', [{ id: '#7', status: 'testable', result: 'Geändert: zwei Zeilen.' }]);
+  assert.match(last(7), /^\*\*Umgesetzt, bitte prüfen/);
+  step('apply', paste({ '#7': { from: 'testable', status: 'done', urgent: false } }));
+  assert.deepEqual(labels(p.issue(7)), ['bug', 'ios']);
+
+  // Declined although prepared; urgent again after it was put off; the mark alone can go.
+  step('update', [{ id: '#5', urgent: true, result: 'Vorbereitet: Entwurf.' }]);
+  assert.match(step('apply', paste({ '#5': { from: 'new', status: 'later', urgent: false } })), /PREPARED FIX #5 is not wanted[^\n]*close[^\n]*\n> Vorbereitet/);
+  assert.equal(p.item(5).result, undefined);
+  step('apply', paste({ '#5': { from: 'later', urgent: true, note: 'Doch wichtig' } }));
+  assert.deepEqual([p.item(5).status, p.item(5).urgent, p.item(5).note], ['new', true, 'Doch wichtig']);
+  step('apply', paste({ '#5': { from: 'new', urgent: false } }));
+  assert.equal(p.item(5).urgent, undefined);
+  assert.equal(last(5), '**Nicht mehr eilig**');
+});
