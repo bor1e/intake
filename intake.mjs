@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -11,6 +12,8 @@ const USAGE = `intake — organise GitHub issues: collect, decide if/when/how, h
   intake update <changes.json|-> [dir]    refine issues or mark them testable: [{ "id": "#12", … }]
   intake build  [dir]                     load the issues and write <dir>/intake.html
   intake apply  <decisions.txt|-> [dir]   write copied decisions to the issues, then print the brief
+  intake publish [dir]                    build, then upload the page to the private online copy ("online" in intake.json)
+  intake apply online [dir]               apply the decisions made on the online copy, then publish again
   intake brief  [dir]                     print what to refine and what to implement now
 
   dir holds intake.json (settings) and svg/ (default: docs/intake); "-" reads stdin.
@@ -151,7 +154,7 @@ export function toBody(it, image) {
   return `${it.desc.trim()}\n\n${image ? `${image}\n\n` : ''}\`\`\`intake\n${JSON.stringify(fields, null, 2)}\n\`\`\`\n`;
 }
 
-function load(dir) {
+function settings(dir) {
   const file = path.join(dir, 'intake.json');
   if (!fs.existsSync(file)) fail(`${file} not found — see "Start" in the README`);
   const config = parse(fs.readFileSync(file, 'utf8'), file);
@@ -160,6 +163,12 @@ function load(dir) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(config.repo)) fail('"repo" must name the repository that holds the issues (owner/name)');
   if (!config.repos || !Object.keys(config.repos).length) fail('"repos" must map each platform to its repository');
   if (config.discuss !== undefined && (!/^[\w.-]+\/[\w.-]+$/.test(config.discuss) || [config.repo, ...Object.values(config.repos)].includes(config.discuss))) fail('"discuss" must name a separate public repository without code (owner/name)');
+  if (config.online !== undefined && !/^[a-z][a-z0-9-]+$/.test(config.online)) fail('"online" must be the ID of a Firebase project');
+  return config;
+}
+
+function load(dir) {
+  const config = settings(dir);
   // The example comes with saved issues, so it works without GitHub.
   const saved = path.join(dir, 'issues.json');
   const demo = fs.existsSync(saved);
@@ -371,6 +380,73 @@ function build(dir) {
   fs.writeFileSync(out, template.replace('__DATA__', () => json));
   const open = items.filter(i => i.status === 'new').length;
   console.log(`Built ${out}: ${open} undecided of ${items.length}`);
+  return out;
+}
+
+// The online copy lives in Firestore, where the rules of the project let only its owner read it. This side uses the owner's gcloud login.
+function firestore(dir) {
+  const { online } = settings(dir);
+  if (!online) fail('"online" is missing in intake.json: the Firebase project of the private online copy');
+  const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+  let token = 'owner';
+  if (!emulator) {
+    try { token = execFileSync('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); }
+    catch (e) { fail(e.code === 'ENOENT' ? 'the online copy needs the Google Cloud CLI "gcloud"' : `gcloud: ${String(e.stderr || e.message).trim()} (log in with: gcloud auth login)`); }
+  }
+  const root = `projects/${online}/databases/(default)/documents`;
+  const call = async (url, body) => {
+    const res = await fetch(`${emulator ? `http://${emulator}` : 'https://firestore.googleapis.com'}/v1/${url}`,
+      { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+      .catch(e => fail(`the online copy is not reachable: ${e.cause?.message ?? e.message}`));
+    const text = await res.text();
+    if (!res.ok) fail(`online copy: HTTP ${res.status} ${text.slice(0, 300)}`);
+    return JSON.parse(text);
+  };
+  return {
+    name: doc => `${root}/projects/siddur/${doc}`,
+    commit: writes => call(`${root}:commit`, { writes }),
+    async list(collection) {
+      const docs = [];
+      let next = '';
+      do {
+        const page = await call(`${root}/projects/siddur/${collection}?pageSize=300${next && `&pageToken=${encodeURIComponent(next)}`}`);
+        docs.push(...(page.documents ?? []));
+        next = page.nextPageToken ?? '';
+      } while (next);
+      return docs;
+    }
+  };
+}
+
+const PART = 900_000; // a Firestore document holds at most 1 MiB
+
+async function publish(dir) {
+  const db = firestore(dir);
+  const zip = gzipSync(fs.readFileSync(build(dir)));
+  const parts = Array.from({ length: Math.ceil(zip.length / PART) }, (_, i) => zip.subarray(i * PART, (i + 1) * PART));
+  if (parts.length > 8) fail('the page is too large for the online copy (7 MB compressed): use smaller screenshots');
+  const at = new Date().toISOString();
+  const old = await db.list('intake_page');
+  const names = parts.map((_, i) => db.name(`intake_page/${i}`));
+  // One commit: a reader never sees half of a new page.
+  await db.commit([
+    ...parts.map((p, i) => ({ update: { name: names[i], fields: { at: { stringValue: at }, parts: { integerValue: String(parts.length) }, data: { bytesValue: p.toString('base64') } } } })),
+    ...old.filter(d => !names.includes(d.name)).map(d => ({ delete: d.name }))
+  ]);
+  console.log(`Published to the online copy (${Math.round(zip.length / 1000)} kB)`);
+}
+
+async function applyOnline(dir) {
+  const db = firestore(dir);
+  const decided = (await db.list('intake_drafts')).filter(d => d.fields.decision?.stringValue);
+  if (!decided.length) return console.log('No decisions on the online copy');
+  const decisions = Object.fromEntries(decided.map(d => [`#${d.name.split('/').pop()}`, parse(d.fields.decision.stringValue, d.name)]));
+  apply(dir, JSON.stringify({ project: settings(dir).project, decisions }));
+  // What was changed on the phone in the meantime stays there.
+  const now = new Map((await db.list('intake_drafts')).map(d => [d.name, d.updateTime]));
+  const handled = decided.filter(d => now.get(d.name) === d.updateTime);
+  if (handled.length) await db.commit(handled.map(d => ({ delete: d.name, currentDocument: { updateTime: d.updateTime } })));
+  await publish(dir);
 }
 
 function decisionComment(from, it) {
@@ -402,7 +478,7 @@ function apply(dir, input) {
       : d.choice && !it.options?.includes(d.choice) ? 'its options have changed since'
       : !allowed.includes(d.status) ? `"${d.status}" is not a decision`
       : '';
-    if (stale) { console.error(`SKIPPED ${id}: ${stale}`); process.exitCode = 2; continue; }
+    if (stale) { console.error(`SKIPPED ${id}: ${stale} · decision was ${JSON.stringify(d)}`); process.exitCode = 2; continue; }
     const next = { ...it, status: d.status, choice: (d.status !== 'discuss' && d.choice) || undefined, note: d.note || undefined };
     if (d.status !== 'done') delete next.result; // a rework needs a new check, not the old one
     planned.push([entry, next, decisionComment(d.from, next), d.from]);
@@ -453,12 +529,13 @@ function brief(dir, { project, repos, items, discuss } = load(dir)) {
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [cmd, ...args] = process.argv.slice(2);
   const takesInput = { add, update, apply }[cmd];
-  const run = takesInput ?? { build, brief }[cmd];
+  const run = takesInput ?? { build, brief, publish }[cmd];
   if (!run || (takesInput && !args[0])) {
     console.log(USAGE);
     process.exit(cmd && !['-h', '--help'].includes(cmd) ? 1 : 0);
   }
-  const input = takesInput && readInput(args.shift());
-  if (takesInput) run(args[0] ?? 'docs/intake', input);
-  else run(args[0] ?? 'docs/intake');
+  const input = takesInput && args.shift();
+  if (cmd === 'apply' && input === 'online') await applyOnline(args[0] ?? 'docs/intake');
+  else if (takesInput) run(args[0] ?? 'docs/intake', readInput(input));
+  else await run(args[0] ?? 'docs/intake');
 }

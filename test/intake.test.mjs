@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import http from 'node:http';
+import { gunzipSync } from 'node:zlib';
+import { spawn, spawnSync } from 'node:child_process';
 import { validate, fromIssue, toBody } from '../intake.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const repoRoot = root;
 const json = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 const config = () => json('example/intake.json');
 const issues = () => json('example/issues.json');
@@ -333,4 +336,53 @@ test('the discussion never goes to a repository with code, and needs a named one
   const p = project(t);
   assert.match(p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'discuss' } })).stdout, /Public repository: MISSING/);
   assert.match(p.run(['update', '-'], [{ id: '#7', public: { title: 'x', desc: 'y' } }]).stderr, /"discuss" is missing/);
+});
+
+test('the online copy holds the page and gives the decisions back', async t => {
+  const docs = new Map();
+  let clock = 0;
+  const root = '/v1/projects/lobby-test/databases/(default)/documents';
+  const server = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    if (req.headers.authorization !== 'Bearer owner') return res.writeHead(403).end('{}');
+    if (req.url === `${root}:commit`) {
+      for (const w of JSON.parse(body).writes) w.delete ? docs.delete(w.delete) : docs.set(w.update.name, { ...w.update, updateTime: String(++clock) });
+      return res.end('{}');
+    }
+    const prefix = `${req.url.split('?')[0].slice(4)}/`;
+    res.end(JSON.stringify({ documents: [...docs.values()].filter(d => d.name.startsWith(prefix)) }));
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const p = project(t, { settings: { ...config(), online: 'lobby-test' } });
+  const run = (...args) => new Promise(done => {
+    const c = spawn(process.execPath, [path.join(repoRoot, 'intake.mjs'), ...args, p.dir], { env: { ...process.env, FAKE_GH: path.join(p.dir, 'db.json'), FIRESTORE_EMULATOR_HOST: `127.0.0.1:${server.address().port}`, PATH: `${p.dir}/bin${path.delimiter}${process.env.PATH}` } });
+    let out = '';
+    c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { out += d; });
+    c.on('close', status => done({ status, out }));
+  });
+  const name = doc => `${root.slice(4)}/projects/siddur/${doc}`;
+  const draft = (nr, decision) => docs.set(name(`intake_drafts/${nr}`), { name: name(`intake_drafts/${nr}`), updateTime: String(++clock), fields: { draft: { stringValue: '{}' }, decision: { stringValue: decision ? JSON.stringify(decision) : '' } } });
+  const page = () => gunzipSync(Buffer.from(docs.get(name('intake_page/0')).fields.data.bytesValue, 'base64')).toString();
+
+  docs.set(name('intake_page/3'), { name: name('intake_page/3') }); // left over from a larger page
+  assert.equal((await run('publish')).status, 0);
+  assert.equal(page(), fs.readFileSync(path.join(p.dir, 'intake.html'), 'utf8'));
+  assert.equal(docs.has(name('intake_page/3')), false);
+  assert.match((await run('apply', 'online')).out, /No decisions/);
+
+  draft(7, { from: 'new', status: 'later', note: 'Vom Handy' });
+  draft(6, null); // only begun
+  draft(4, { from: 'new', status: 'now', note: 'Veraltet' });
+  const r = await run('apply', 'online');
+  assert.equal(r.status, 2);
+  assert.match(r.out, /SKIPPED #4: .*Veraltet/);
+  assert.equal(p.item(7).note, 'Vom Handy');
+  assert.deepEqual([...docs.keys()].filter(k => k.includes('drafts')), [name('intake_drafts/6')]);
+  assert.match(page(), /Vom Handy/);
+});
+
+test('the online copy needs a project', t => {
+  assert.match(project(t).run(['publish']).stderr, /"online" is missing/);
 });

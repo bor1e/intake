@@ -106,6 +106,8 @@ Run `intake build` and give the user `intake.html`. Undecided requests come firs
 | Passt | `done` | tested and accepted |
 | Nachbessern | `now` with a `note` | tested, not good yet; the old `result` is deleted |
 
+If `intake.json` names a project as `online`, run `intake publish` instead of `intake build`: it does both, and the user can decide on the phone. When the user says they decided there ("online entschieden"), run `intake apply online` instead of asking for pasted text. It publishes the new state by itself. Run it only when the user asks, because they may still be deciding. Never upload the page anywhere else.
+
 Never decide for the user and never fill in `choice`.
 
 **Zur Diskussion** means: ask in the public repository named as `discuss` in `intake.json`. The issue here stays private, so write a new text for strangers:

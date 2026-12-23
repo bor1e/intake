@@ -55,6 +55,25 @@ textarea{display:block;width:100%;min-height:64px;resize:vertical;margin:4px 0 1
 .bar[hidden]{display:none}
 dialog{width:min(640px,92vw);border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
 dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
+.pic{cursor:zoom-in}
+#zoom{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;padding:0;overflow:auto;cursor:zoom-out}
+#zoom img{display:block;min-width:min(1000px,250vw);max-width:none;width:100%}
+@media (max-width:640px){
+  /* iOS zooms into fields with a smaller font */
+  button,input,select,textarea{font-size:16px}
+  main{padding:16px 10px 150px}
+  h1{font-size:20px}
+  .tabs{flex-wrap:nowrap;overflow-x:auto;margin:0 -10px 10px;padding:0 10px}
+  .tabs button{flex:none;min-height:44px}
+  .filter select{max-width:42%}
+  summary{scroll-margin-top:8px;padding:12px}
+  .body{padding:2px 12px 12px}
+  .opt{padding:12px}
+  .acts{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 -12px;padding:8px 12px;background:var(--card);border-top:1px solid var(--line)}
+  .acts button{padding:0 4px;min-height:44px;font-size:14px}
+  body:has(.bar:not([hidden])) .acts{bottom:64px}
+  .bar{padding:10px;min-height:64px;font-size:14px}
+}
 </style></head><body>
 <main>
   <h1 id="title"></h1>
@@ -63,6 +82,7 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
   <div id="list"></div>
 </main>
 <div class="bar" id="bar" hidden><span id="count" role="status"></span><button id="discard"></button><button class="go" id="copy"></button></div>
+<dialog id="zoom"><img alt=""></dialog>
 <dialog id="dlg"><p id="dlgText"></p><textarea readonly id="out"></textarea><form method="dialog"><button>OK</button></form></dialog>
 <script type="application/json" id="data">__DATA__</script>
 <script>
@@ -78,6 +98,7 @@ const t = {
   none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
   count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
   manual: 'Diesen Text in den Agent-Chat kopieren:', discard: 'Verwerfen', sure: 'Alle Entscheidungen auf dieser Seite verwerfen?',
+  saved: 'online gespeichert', saving: 'wird gespeichert …', failed: 'NICHT gespeichert, bitte Verbindung prüfen',
   lead: 'Diese Entscheidungen mit `intake apply` übernehmen, dann dem ausgegebenen Brief folgen.'
 };
 const TABS = { undecided: ['new'], discuss: ['discuss'], test: ['testable'], planned: ['now', 'next'], later: ['later'], closed: ['done', 'rejected'] };
@@ -90,21 +111,32 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const byId = Object.fromEntries(DATA.items.map(i => [i.id, i]));
 
 // Drafts survive a reload, but not a change of the item they were made for.
+// The online copy (window.intakeOnline) keeps the drafts itself, so that they are the same on every device.
+const online = window.intakeOnline;
 const KEY = 'intake:' + DATA.project;
 const fingerprint = it => JSON.stringify({ ...it, svg: undefined, post: undefined, comments: undefined });
 let drafts = {};
 function restore() {
   let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* storage blocked in some previews */ }
+  if (online) saved = online.drafts;
+  else try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* storage blocked in some previews */ }
   for (const id in saved) if (byId[id] && saved[id].base === fingerprint(byId[id])) drafts[id] ??= saved[id];
   if (Object.keys(drafts).length) { openFirst(); render(); }
 }
 // Chromium can report an empty store on file:// pages that read it before or during "load".
 addEventListener('load', () => setTimeout(restore, 100));
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(drafts)); } catch { /* same */ } };
+const persist = () => { if (!online) try { localStorage.setItem(KEY, JSON.stringify(drafts)); } catch { /* same */ } };
 const view = it => drafts[it.id] || { choice: it.choice ?? it.options?.[it.proposal] ?? '', note: it.note || '' };
-const edit = (id, change) => { drafts[id] = { base: fingerprint(byId[id]), ...view(byId[id]), ...change }; persist(); };
+const edit = (id, change) => { drafts[id] = { base: fingerprint(byId[id]), ...view(byId[id]), ...change }; persist(); online?.save(id, drafts[id], decision(id)); };
 const decided = () => Object.entries(drafts).filter(([, d]) => d.act);
+
+// An untouched recommendation only counts as a choice once the item is actually planned.
+function decision(id) {
+  const it = byId[id], d = drafts[id];
+  if (!d?.act) return null;
+  const open = d.act === 'discuss' || (['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal]);
+  return { from: it.status, status: RESULT[d.act], choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined };
+}
 
 let tab = TABS.undecided.some(s => DATA.items.some(i => i.status === s)) ? 'undecided' : 'test';
 let openId = null;
@@ -154,8 +186,10 @@ function render() {
   $('list').innerHTML = visible().map(card).join('') || `<p class="empty">${t.none}</p>`;
   const n = decided().length;
   $('bar').hidden = !n;
-  $('count').textContent = t.count(n);
+  showCount();
 }
+function showCount() { $('count').textContent = t.count(decided().length) + (online ? ` · ${t[online.state]}` : ''); }
+if (online) online.onstate = showCount;
 
 function openFirst() { openId = visible().find(i => !view(i).act)?.id ?? null; }
 
@@ -173,26 +207,26 @@ function decide(it, act, cardEl) {
     openId = [...list.slice(at + 1), ...list.slice(0, at)].find(i => !view(i).act)?.id ?? null;
   }
   render();
-  document.querySelector(`[data-id="${openId ?? it.id}"] summary`).focus();
+  const next = document.querySelector(`[data-id="${openId ?? it.id}"] summary`);
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: matchMedia('(max-width:640px)').matches ? 'start' : 'nearest' });
 }
 
 $('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openFirst(); render(); } };
 $('q').oninput = $('plat').onchange = render;
-$('list').addEventListener('toggle', e => { if (e.target.open) openId = e.target.dataset.id; else if (openId === e.target.dataset.id) openId = null; }, true);
+$('list').addEventListener('toggle', e => { if (e.target.open) { openId = e.target.dataset.id; if (e.target.getBoundingClientRect().top < 0) e.target.scrollIntoView(); } else if (openId === e.target.dataset.id) openId = null; }, true);
 $('list').addEventListener('input', e => {
   const id = e.target.closest('[data-id]').dataset.id;
   edit(id, e.target.type === 'radio' ? { choice: e.target.value } : { note: e.target.value });
 });
 $('list').addEventListener('click', e => {
+  if (e.target.matches('.pic')) { $('zoom').firstChild.src = e.target.src; $('zoom').showModal(); }
   const b = e.target.closest('[data-act]'), el = b?.closest('[data-id]');
   if (b) decide(byId[el.dataset.id], b.dataset.act, el);
 });
-$('discard').onclick = () => { if (confirm(t.sure)) { drafts = {}; persist(); render(); } };
+$('discard').onclick = () => { if (confirm(t.sure)) { for (const id in drafts) online?.save(id, null, null); drafts = {}; persist(); render(); } };
 $('copy').onclick = async () => {
-  // An untouched recommendation only counts as a choice once the item is actually planned.
-  const choice = (it, d) => d.act === 'discuss' ? undefined : ['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal] ? undefined : d.choice || undefined;
-  const decisions = Object.fromEntries(decided().map(([id, d]) =>
-    [id, { from: byId[id].status, status: RESULT[d.act], choice: choice(byId[id], d), note: d.note.trim() || undefined }]));
+  const decisions = Object.fromEntries(decided().map(([id]) => [id, decision(id)]));
   const text = `${t.lead}\n\n\`\`\`json\n${JSON.stringify({ project: DATA.project, decisions }, null, 2)}\n\`\`\`\n`;
   try { await navigator.clipboard.writeText(text); $('count').textContent = t.copied; }
   catch { $('out').value = text; $('dlg').showModal(); $('out').select(); }
@@ -202,6 +236,8 @@ document.title = $('title').textContent = `Intake · ${DATA.project}`;
 $('q').placeholder = $('q').ariaLabel = t.search;
 $('plat').ariaLabel = t.all;
 $('plat').innerHTML = `<option value="">${t.all}</option>` + Object.keys(DATA.repos).map(p => `<option>${esc(p)}</option>`).join('');
+$('zoom').onclick = () => $('zoom').close();
+$('copy').hidden = !!online;
 $('discard').textContent = t.discard; $('copy').textContent = t.copy; $('dlgText').textContent = t.manual;
 openFirst();
 render();

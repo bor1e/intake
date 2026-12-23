@@ -65,9 +65,11 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | `npx github:bor1e/intake update <changes.json\|-> [dir]` | Refine issues, or mark them testable |
 | `npx github:bor1e/intake build [dir]` | Load the issues and write `intake.html` |
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
+| `npx github:bor1e/intake publish [dir]` | Build, then upload the page to your private online copy |
+| `npx github:bor1e/intake apply online [dir]` | Apply the decisions you made on the online copy, then publish again |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
-These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v3.2.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
+These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v3.3.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
 
 To see the example: download this repository and open `example/intake.html` in the browser.
 
@@ -93,6 +95,16 @@ The code and the issues stay private. **Zur Diskussion** opens a single question
 The agent writes a new text for it, without names, quotes, screenshots of users or private links, and shows it to you before it publishes. Anyone with a GitHub account can comment there. The comments appear on your page, marked `(öffentlich)`, and you still decide. Your decision is then posted there without your note, and the public issue closes when the request is done or rejected.
 
 A GitHub project can be public as well and show these public issues as a board. Items from private repositories stay hidden from others.
+
+## Deciding on the phone
+
+`intake.html` is a file on your computer. `intake publish` uploads the same page to Firestore, and a small login page loads it from there, so you can decide on any device. Decisions and notes are saved as you go; `intake apply online` fetches them, without copying and pasting. Name the Firebase project in `intake.json`:
+
+```json
+"online": "my-firebase-project"
+```
+
+The page holds private requests. The project has to provide the login page, and Firestore rules that let only its owner read `projects/siddur/intake_page` and `projects/siddur/intake_drafts`. Uploading uses your `gcloud` login.
 
 ## Checking a fix
 
