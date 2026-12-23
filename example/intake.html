@@ -38,7 +38,7 @@ summary small{grid-column:1}
 .result b{display:block;margin-bottom:4px}
 figure{margin:12px 0}
 figure .pic{margin:0 0 4px}
-fieldset{border:0;padding:0;margin:14px 0}
+fieldset{min-width:0;border:0;padding:0;margin:14px 0}
 legend{font-weight:600;padding:0;margin-bottom:6px}
 .opt{display:flex;gap:10px;align-items:baseline;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px;cursor:pointer}
 .opt:has(:checked){border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
@@ -58,7 +58,15 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
 .pic{cursor:zoom-in}
 #zoom{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;padding:0;overflow:auto;cursor:zoom-out}
 #zoom img{display:block;min-width:min(1000px,250vw);max-width:none;width:100%}
+#zoom.tall img{min-width:0;width:min(100%,600px);margin:auto}
+.shots{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;margin-bottom:6px}
+.shots>div{display:flex;flex-direction:column}
+.shots .pic{margin:0 auto 8px;max-height:480px}
+.shots .opt{flex:1;margin:0}
 @media (max-width:640px){
+  .shots{grid-auto-columns:70%;overflow-x:auto;scroll-snap-type:x proximity;margin:0 -12px 6px;padding:0 12px}
+  .shots>div{scroll-snap-align:center}
+  .shots .pic{max-height:46dvh}
   /* iOS zooms into fields with a smaller font */
   button,input,select,textarea{font-size:16px}
   main{padding:16px 10px 150px}
@@ -69,8 +77,10 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
   summary{scroll-margin-top:8px;padding:12px}
   .body{padding:2px 12px 12px}
   .opt{padding:12px}
-  .acts{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 -12px;padding:8px 12px;background:var(--card);border-top:1px solid var(--line)}
-  .acts button{padding:0 4px;min-height:44px;font-size:14px}
+  .acts{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 -12px;padding:8px 12px;background:var(--card);border-top:1px solid var(--line)}
+  .acts button{padding:0 2px;min-height:44px;font-size:13px;line-height:1.2}
+  .acts button:last-child:nth-child(4n+3),.acts:has(:nth-child(2):last-child) button{grid-column:span 2}
+  .acts button:last-child:nth-child(4n+6){grid-column:span 3}
   body:has(.bar:not([hidden])) .acts{bottom:64px}
   .bar{padding:10px;min-height:64px;font-size:14px}
 }
@@ -90,10 +100,10 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
 const DATA = JSON.parse(document.getElementById('data').textContent);
 const t = {
   tabs: { undecided: 'Offen', discuss: 'In Diskussion', test: 'Zu testen', planned: 'Geplant', later: 'Später', closed: 'Erledigt' },
-  status: { new: 'Offen', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
-  act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
+  status: { new: 'Offen', look: 'Varianten in Arbeit', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
+  act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', look: 'Genauer ansehen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
-  search: 'Suchen', issue: 'Issue', discussion: 'Öffentliche Diskussion', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen',
+  search: 'Suchen', issue: 'Issue', discussion: 'Öffentliche Diskussion', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen', variant: 'Variante',
   result: 'Umgesetzt, bitte prüfen', resultDone: 'Umgesetzt', post: 'Bild nach der Umsetzung', pre: 'Bild von vor der Umsetzung',
   none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
   count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
@@ -101,10 +111,10 @@ const t = {
   saved: 'online gespeichert', saving: 'wird gespeichert …', failed: 'NICHT gespeichert, bitte Verbindung prüfen',
   lead: 'Diese Entscheidungen mit `intake apply` übernehmen, dann dem ausgegebenen Brief folgen.'
 };
-const TABS = { undecided: ['new'], discuss: ['discuss'], test: ['testable'], planned: ['now', 'next'], later: ['later'], closed: ['done', 'rejected'] };
+const TABS = { undecided: ['new'], discuss: ['discuss'], test: ['testable'], planned: ['look', 'now', 'next'], later: ['later'], closed: ['done', 'rejected'] };
 // action -> resulting status; refine and rework only make sense with a note
-const RESULT = { now: 'now', next: 'next', later: 'later', rejected: 'rejected', discuss: 'discuss', refine: 'new', done: 'done', rework: 'now' };
-const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', ...(it.status === 'discuss' ? [] : ['discuss']), 'refine'];
+const RESULT = { now: 'now', next: 'next', later: 'later', rejected: 'rejected', look: 'look', discuss: 'discuss', refine: 'new', done: 'done', rework: 'now' };
+const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', ...['look', 'discuss'].filter(a => a !== it.status), 'refine'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -114,7 +124,7 @@ const byId = Object.fromEntries(DATA.items.map(i => [i.id, i]));
 // The online copy (window.intakeOnline) keeps the drafts itself, so that they are the same on every device.
 const online = window.intakeOnline;
 const KEY = 'intake:' + DATA.project;
-const fingerprint = it => JSON.stringify({ ...it, svg: undefined, post: undefined, comments: undefined });
+const fingerprint = it => JSON.stringify({ ...it, svg: undefined, post: undefined, variants: undefined, comments: undefined });
 let drafts = {};
 function restore() {
   let saved = {};
@@ -134,7 +144,7 @@ const decided = () => Object.entries(drafts).filter(([, d]) => d.act);
 function decision(id) {
   const it = byId[id], d = drafts[id];
   if (!d?.act) return null;
-  const open = d.act === 'discuss' || (['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal]);
+  const open = ['look', 'discuss'].includes(d.act) || (['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal]);
   return { from: it.status, status: RESULT[d.act], choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined };
 }
 
@@ -160,6 +170,7 @@ function card(it) {
   const d = view(it);
   const radio = (value, label, rec) => `<label class="opt"><input type="radio" name="o-${esc(it.id)}" value="${esc(value)}"${d.choice === value ? ' checked' : ''}>
     <span dir="auto">${esc(label)}${rec ? ` <em>${t.rec}</em>` : ''}</span></label>`;
+  const shot = i => it.variants ? `<img class="pic" src="${esc(it.variants[i])}" alt="${t.variant} ${i + 1}">` : '';
   const pic = it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : '';
   return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
     <summary><b dir="auto">${esc(it.title)}</b>
@@ -172,7 +183,7 @@ function card(it) {
       ${it.status === 'testable' ? '' : pic}
       ${(it.comments ?? []).map(c => `<div class="comment" dir="auto"><b>${esc(c.by)} · ${esc(c.date)}</b>${esc(c.text)}</div>`).join('')}
       ${it.options ? `<fieldset><legend dir="auto">${esc(it.question)}</legend>
-        ${it.options.map((o, i) => radio(o, o, i === it.proposal)).join('')}${radio('', t.other)}
+        <div class="${it.variants ? 'shots' : ''}">${it.options.map((o, i) => it.variants ? `<div>${shot(i)}${radio(o, `${i + 1}. ${o}`, i === it.proposal)}</div>` : radio(o, o, i === it.proposal)).join('')}</div>${radio('', t.other)}
         ${it.reason ? `<div class="dim" dir="auto">${t.rec}: ${esc(it.reason)}</div>` : ''}</fieldset>` : ''}
       <label>${t.note}<textarea dir="auto">${esc(d.note)}</textarea></label>
       <div class="acts">${actionsFor(it).map(a => `<button data-act="${a}" aria-pressed="${d.act === a}">${t.act[a]}</button>`).join('')}</div>
@@ -220,7 +231,7 @@ $('list').addEventListener('input', e => {
   edit(id, e.target.type === 'radio' ? { choice: e.target.value } : { note: e.target.value });
 });
 $('list').addEventListener('click', e => {
-  if (e.target.matches('.pic')) { $('zoom').firstChild.src = e.target.src; $('zoom').showModal(); }
+  if (e.target.matches('.pic')) { $('zoom').firstChild.src = e.target.src; $('zoom').className = e.target.naturalHeight > e.target.naturalWidth ? 'tall' : ''; $('zoom').showModal(); }
   const b = e.target.closest('[data-act]'), el = b?.closest('[data-id]');
   if (b) decide(byId[el.dataset.id], b.dataset.act, el);
 });

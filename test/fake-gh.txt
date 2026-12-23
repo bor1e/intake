@@ -10,8 +10,8 @@ const text = () => {
   const from = all('--body-file')[0];
   let body = fs.readFileSync(from === '-' ? 0 : from, 'utf8');
   for (const file of all('--attach')) {
-    const name = `./${file.split('/').pop()}`;
-    if (!fs.readFileSync(file).subarray(1, 4).equals(Buffer.from('PNG')) || !body.includes(`(${name})`)) { console.error('bad attachment'); process.exit(1); }
+    const name = `./${file.split('/').pop()}`, head = fs.readFileSync(file);
+    if (!(head.subarray(1, 4).equals(Buffer.from('PNG')) || head[0] === 0xff) || !body.includes(`(${name})`)) { console.error('bad attachment'); process.exit(1); }
     body = body.replace(`(${name})`, `(https://github.com/user-attachments/assets/${db.writes ?? 0})`);
   }
   return body;

@@ -10,7 +10,7 @@ You collect and refine. The user decides. You implement only what the user decid
 Every request is one GitHub issue in the repository named as `repo` in `docs/intake/intake.json` of the core repository. There is no second list. Write titles, descriptions, questions and options in German.
 
 - The issue text is the description. At its end stands one block that starts with ```` ```intake ```` and holds source, question, options, choice, note and result as JSON.
-- Labels hold the type, the platforms and the status (`intake:discuss`, `intake:now`, `intake:next`, `intake:later`, `intake:testable`). No status label means undecided. Closed as completed means done, closed as not planned means rejected.
+- Labels hold the type, the platforms and the status (`intake:look`, `intake:discuss`, `intake:now`, `intake:next`, `intake:later`, `intake:testable`). No status label means undecided. Closed as completed means done, closed as not planned means rejected.
 - `docs/intake/svg/<number>.svg`: one optional picture per issue, `svg/<number>-post.svg` the one after the fix.
   The folder stays out of Git; the issue holds the uploaded copy. Without the local file the page shows no picture.
 - `docs/intake/intake.html`: the generated page. Do not commit or edit it.
@@ -101,6 +101,7 @@ Run `intake build` and give the user `intake.html`. Undecided requests come firs
 |---|---|---|
 | Jetzt / Als Nächstes / Später | `now` / `next` / `later` | do it, and when |
 | Ablehnen | `rejected` | do not do it |
+| Genauer ansehen | `look` | build 2–3 versions to compare first; see below |
 | Zur Diskussion | `discuss` | ask others in public first; see below |
 | Überarbeiten | `new` with a `note` | back to step 2 |
 | Passt | `done` | tested and accepted |
@@ -109,6 +110,21 @@ Run `intake build` and give the user `intake.html`. Undecided requests come firs
 If `intake.json` names a project as `online`, run `intake publish` instead of `intake build`: it does both, and the user can decide on the phone. When the user says they decided there ("online entschieden"), run `intake apply online` instead of asking for pasted text. It publishes the new state by itself. Run it only when the user asks, because they may still be deciding. Never upload the page anywhere else.
 
 Never decide for the user and never fill in `choice`.
+
+**Genauer ansehen** means: the user wants to see real versions before choosing. This is a comparison, not the implementation:
+
+1. Choose two or three versions that really differ, usually the options; follow the note. Leave out versions that break a general rule (`FS-00.x`), or say so in the option.
+2. Build each one in the app, on one platform only (the one that is quicker; name it in `desc`). Each gets its own branch from `main`: `intake/7-v1`, `intake/7-v2`, `intake/7-v3`. Build only what the screenshot needs. Never merge these branches and open no pull request.
+3. Take one screenshot of each: same screen, same text, same device and settings, so that only the version differs. Never draw or edit it. If you cannot run the app, stop and tell the user.
+4. Save them as JPG, about 600 px wide, in `docs/intake/svg/`. Check them for private content.
+5. Run `intake update` with one option per version, in the same order. An option names what is special about the version. Set `proposal` and `reason` if you can recommend one after seeing them, otherwise `null`:
+
+   ```json
+   [{ "id": "#7", "options": ["…", "…"], "proposal": 0, "reason": "…", "variants": ["namen-a.jpg", "namen-b.jpg"] }]
+   ```
+
+   This posts the screenshots as a comment and makes the request undecided again. Then publish the page.
+6. After **Jetzt**, continue on the branch of the chosen version: finish it, add tests and the other platforms (step 5). Then delete the branches of the other versions that you created.
 
 **Zur Diskussion** means: ask in the public repository named as `discuss` in `intake.json`. The issue here stays private, so write a new text for strangers:
 

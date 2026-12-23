@@ -46,7 +46,7 @@ Decide on the page, click **Entscheidungen kopieren**, and paste the result into
 
 | Intake | GitHub |
 |---|---|
-| Status | Label `intake:discuss`, `intake:now`, `intake:next`, `intake:later`, `intake:testable`; none means undecided |
+| Status | Label `intake:look`, `intake:discuss`, `intake:now`, `intake:next`, `intake:later`, `intake:testable`; none means undecided |
 | Done, rejected | Closed as completed, closed as not planned |
 | Type and platforms | Labels `bug`, `enhancement`, `text`, `rule`, and `web`, `core`, `ios`, `android` |
 | Question, options, choice, note, result | One `intake` block at the end of the issue text |
@@ -69,20 +69,25 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | `npx github:bor1e/intake apply online [dir]` | Apply the decisions you made on the online copy, then publish again |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
-These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v3.3.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
+These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v3.4.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
 
 To see the example: download this repository and open `example/intake.html` in the browser.
 
-## One status, eight values
+## One status, nine values
 
 ```text
 new ──▶ now | next | later | rejected        your decision
+new ──▶ look ──▶ new, with screenshots      compare 2–3 built versions first
 new ──▶ discuss ──▶ any of these             ask others first, in public
 now ──▶ testable ──▶ done                    built and checked, then accepted by you
           └──▶ now, with a note              not good yet
 ```
 
 The status answers "if" and "when" together, so there is no separate priority, horizon or roadmap field. "How" is the chosen option plus your note.
+
+## A closer look before deciding
+
+Some questions cannot be decided from a drawing. **Genauer ansehen** asks the agent to build two or three versions, each on its own branch, and to take a screenshot of each in the real app. The screenshots go into the issue as one comment and appear side by side on the page, one per option. You choose one and click **Jetzt**; only that version is finished, for all platforms.
 
 ## Asking others in public
 

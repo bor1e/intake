@@ -386,3 +386,39 @@ test('the online copy holds the page and gives the decisions back', async t => {
 test('the online copy needs a project', t => {
   assert.match(project(t).run(['publish']).stderr, /"online" is missing/);
 });
+
+test('a closer look brings back one screenshot per option', t => {
+  const p = project(t);
+  const file = name => path.join(p.dir, 'svg', name);
+  const jpg = n => Buffer.from([0xff, 0xd8, 0xff, n]);
+  ['a', 'b'].forEach((n, i) => fs.writeFileSync(file(`${n}.jpg`), jpg(i)));
+  fs.writeFileSync(file('fake.jpg'), 'PNG');
+  fs.writeFileSync(file('big.jpg'), Buffer.concat([jpg(0), Buffer.alloc(400_000)]));
+  const show = (variants, change = {}) => p.run(['update', '-'], [{ id: '#7', variants, ...change }]);
+  assert.match(show(['a.jpg', 'b.jpg']).stderr, /only the user asks/);
+
+  const r = p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'look', choice: item(7).options[0], note: 'Auch groß' } }));
+  assert.match(r.stdout, /## Closer look[^\n]*\(1\)[\s\S]*#7[\s\S]*Note: Auch groß[\s\S]*## Publish/);
+  assert.deepEqual(labels(p.issue(7)), ['bug', 'intake:look', 'ios']);
+  assert.equal(p.item(7).choice, undefined);
+  const writes = p.db().writes;
+  for (const bad of [['a.jpg'], ['a.jpg', 'a.jpg'], ['a.jpg', 'fehlt.jpg'], ['a.jpg', '../b.jpg'], ['a.jpg', 'fake.jpg'], ['a.jpg', 'big.jpg'], 'a.jpg']) assert.equal(show(bad).status, 1);
+  assert.match(show(['a.jpg', 'b.jpg'], { options: ['1', '2', '3'] }).stderr, /one option per variant/);
+  assert.equal(p.db().writes, writes);
+
+  p.change(d => { d.failOn = 'comment'; });
+  assert.equal(show(['a.jpg', 'b.jpg']).status, 1);
+  assert.equal(p.item(7).status, 'look'); // a failed upload does not look finished
+  p.change(d => { delete d.failOn; });
+
+  assert.equal(show(['a.jpg', 'b.jpg'], { options: ['Zwei | Zeilen', 'Klein'], proposal: 1 }).status, 0);
+  assert.match(p.issue(7).comments.at(-1).body, /Varianten zur Auswahl[\s\S]*Zwei \\\| Zeilen \| Klein \|\n\| !\[Intake: Variante 1\]\(https:[^|]*\| !\[Intake: Variante 2\]\(https:/);
+  assert.deepEqual([p.item(7).status, p.item(7).note], ['new', undefined]);
+  p.run(['build']);
+  const shown = p.page().items[6];
+  assert.deepEqual(shown.variants, [0, 1].map(n => `data:image/jpeg;base64,${jpg(n).toString('base64')}`));
+  assert.deepEqual(shown.comments.map(c => c.by), ['mitarbeiter']);
+  p.run(['update', '-'], [{ id: '#7', options: ['Neu', 'Anders'] }]);
+  p.run(['build']);
+  assert.equal(p.page().items[6].variants, undefined); // old pictures never stand next to new options
+});
