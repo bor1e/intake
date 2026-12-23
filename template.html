@@ -113,7 +113,7 @@ const t = {
   status: { new: 'Offen', look: 'Varianten in Arbeit', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
   act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', look: 'Genauer ansehen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern', read: 'Gelesen' },
   readHint: 'Nichts zu tun, Status bleibt.', readNote: 'Eine Notiz gehört zu einer Entscheidung. Bitte einen der Knöpfe unten wählen.',
-  urgent: 'Eilig', notUrgent: 'Nicht mehr eilig', prepared: 'Lösung vorbereitet, noch nicht übernommen',
+  urgent: 'Eilig', notUrgent: 'Nicht mehr eilig', prepared: 'Lösung vorbereitet, noch nicht übernommen', verified: 'Geprüft, wartet auf Release', waits: 'Wartet auf Release',
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
   search: 'Suchen', issue: 'Issue', discussion: 'Öffentliche Diskussion', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, newComment: 'Neuer Kommentar', unread: n => n === 1 ? '1 mit neuen Kommentaren' : `${n} mit neuen Kommentaren`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen', variant: 'Variante',
   result: 'Umgesetzt, bitte prüfen', resultDone: 'Umgesetzt', post: 'Bild nach der Umsetzung', pre: 'Bild von vor der Umsetzung',
@@ -211,9 +211,9 @@ function card(it) {
   return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
     <summary><b dir="auto">${esc(it.title)}</b>
       <small>${isUrgent(it) ? `<span class="urgent">${t.urgent}</span> ` : ''}${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}${(it.status === 'discuss' ? unread(it) : hasNews(it)) ? ` · <span class="new">${t.newComment}</span>` : ''}</small>
-      <span class="badge${touched(it) ? ' set' : ''}">${touched(it) ? '→ ' + [d.act && t.act[d.act], (flagged(it) || d.urgent) && (d.urgent ? t.urgent : d.act && !KEEPS_URGENT.includes(d.act) ? '' : t.notUrgent)].filter(Boolean).join(' · ') : it.status === 'new' && it.note ? t.act.refine : t.status[it.status]}</span></summary>
+      <span class="badge${touched(it) ? ' set' : ''}">${touched(it) ? '→ ' + [d.act && t.act[d.act], (flagged(it) || d.urgent) && (d.urgent ? t.urgent : d.act && !KEEPS_URGENT.includes(d.act) ? '' : t.notUrgent)].filter(Boolean).join(' · ') : it.status === 'new' && it.note ? t.act.refine : it.verified ? t.waits : t.status[it.status]}</span></summary>
     <div class="body">
-      ${it.result ? `<div class="result" dir="auto"><b>${it.status === 'testable' ? t.result : ['new', 'now'].includes(it.status) ? t.prepared : t.resultDone}</b>${esc(it.result)}</div>` : ''}
+      ${it.result ? `<div class="result" dir="auto"><b>${it.verified ? t.verified : it.status === 'testable' ? t.result : ['new', 'now'].includes(it.status) ? t.prepared : t.resultDone}</b>${esc(it.result)}</div>` : ''}
       ${(it.status === 'testable' || it.post) && pic ? `<figure>${pic}<figcaption class="dim">${it.post ? t.post : t.pre}</figcaption></figure>` : ''}
       <p class="desc" dir="auto">${esc(it.desc)}</p>
       ${it.status === 'testable' || it.post ? '' : pic}
@@ -280,7 +280,7 @@ $('list').addEventListener('input', e => {
   card.querySelector('[data-act=read]').ariaPressed = 'false';
   const badge = card.querySelector('.badge');
   badge.className = 'badge';
-  badge.textContent = t.status[byId[id].status];
+  badge.textContent = byId[id].verified ? t.waits : t.status[byId[id].status];
   $('bar').hidden = !decided().length;
   showCount();
 });

@@ -61,8 +61,8 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 
 | Command | What it does |
 |---|---|
-| `npx github:bor1e/intake add <requests.json\|-> [dir]` | Create one issue per request, complete with options and picture; skip known sources, refuse requests nobody compared with the existing issues, open and closed |
-| `npx github:bor1e/intake update <changes.json\|-> [dir]` | Refine issues, or mark them testable |
+| `npx github:bor1e/intake add <requests.json\|-> [dir]` | Create one issue per request, complete with options and picture; skip known sources, refuse requests nobody compared with the existing issues, open and closed, and requests that do not say how the fix will be checked |
+| `npx github:bor1e/intake update <changes.json\|-> [dir]` | Refine issues, hand in a verified fix, or mark it testable; refuse a fix without a proof |
 | `npx github:bor1e/intake build [dir]` | Load the issues and write `intake.html` |
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
 | `npx github:bor1e/intake publish [dir]` | Build, then upload the page to your private online copy |
@@ -80,7 +80,7 @@ To see the example: download this repository and open `example/intake.html` in t
 new ──▶ now | next | later | rejected        your decision
 new ──▶ look ──▶ new, with screenshots      compare 2–3 built versions first
 new ──▶ discuss ──▶ any of these             ask others first, in public
-now ──▶ testable ──▶ done                    built and checked, then accepted by you
+now ──▶ testable ──▶ done                    built, proven and released, then accepted by you
           └──▶ now, with a note              not good yet
 ```
 
@@ -135,7 +135,20 @@ The page holds private requests. The project has to provide the login page, and 
 
 ## Checking a fix
 
-A request cannot become `testable` without a `result`: what changed, where to try it, 1–3 things to check, and which tests ran. The page shows it under **Zu testen**, together with a picture of the fixed app (`svg/7-post.svg`, always from a real screenshot). You click **Passt** or **Nachbessern**. Nachbessern removes the old result, so the next attempt has to be checked again.
+The check is agreed on before the work. Every request ends with an **Abnahme**: the device, the steps and a result that can be measured. You approve it together with **Jetzt**, and afterwards the agent can add to it, but not weaken it.
+
+```text
+ AGREE                BUILD               PROVE                  RELEASE              ACCEPT
+ Abnahme: device, ──▶ test fails     ──▶ Abnahme repeated,  ──▶ GitHub confirms  ──▶ you click Passt
+ steps, expected      first, then         tests, second look     that the version     or Nachbessern
+ (you, with Jetzt)    the fix             at the screenshot      contains the fix
+```
+
+`intake update` refuses a fix whose `result` does not say what failed before and on which version, on which commit it passes now, on which device the Abnahme was repeated, and which tests ran. If the change is visible, a fresh agent compares the screenshot with the Abnahme. A proven fix that is in no release yet stays under **Geplant**, marked **Wartet auf Release**. It becomes `testable` only if the named version contains the commit; GitHub answers that, not the agent.
+
+This shows that a proof was given, not that it is true. Tests that block the release in the repositories of the apps have to do that.
+
+The page shows the result under **Zu testen**, together with a picture of the fixed app (`svg/7-post.svg`, always from a real screenshot). You click **Passt** or **Nachbessern**. Nachbessern removes the old result, so the next attempt has to be checked again.
 
 Pull requests say `Refs #7`, not `Closes #7`: the issue closes when you click **Passt**. If a merge closes one anyway, it stays under **Zu testen** and `build` reports it.
 

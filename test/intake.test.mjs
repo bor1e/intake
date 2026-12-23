@@ -25,7 +25,7 @@ function project(t, { list = issues(), settings = config(), labels = ['bug', 'en
   fs.writeFileSync(path.join(dir, 'intake.json'), JSON.stringify(settings));
   const file = path.join(dir, 'db.json');
   const all = [...new Set([...labels, ...list.flatMap(i => i.labels.map(l => l.name))])];
-  fs.writeFileSync(file, JSON.stringify({ issues: list, labels: all }));
+  fs.writeFileSync(file, JSON.stringify({ issues: list, labels: all, releases: { 'beispiel/siddur-ios': { 'v1.3.0': ['4f1c2ab'] }, 'beispiel/siddur-web': { 'v1.3.0': ['4f1c2ab'] }, 'beispiel/siddur-android': { 'v1.2.0': ['9d03e7c'] } } }));
   const db = () => JSON.parse(fs.readFileSync(file, 'utf8'));
   return {
     dir, db,
@@ -38,7 +38,13 @@ function project(t, { list = issues(), settings = config(), labels = ['bug', 'en
   };
 }
 const paste = decisions => 'Some text\n\n```json\n' + JSON.stringify({ project: 'Siddur (Beispiel)', decisions }, null, 2) + '\n```\n';
-const request = { type: 'bug', title: 'New one', desc: 'Broken.', platforms: ['web'], source: 'testflight:new-1', distinct: 'Am nächsten: #7, dort geht es um das Widget.' };
+const ACCEPT = 'Abnahme:\nGerät: iPad\nSchritte: quer drehen\nErwartet: beide Ränder gleich breit';
+const PROOF = {
+  'Geändert': 'zwei Zeilen.', 'Testen in': 'iOS 1.3.0, web 1.3.0', 'Vorher': 'iOS 1.2.0: rechter Rand 644, erwartet 720', 'Nachher': 'iOS 4f1c2ab, web 4f1c2ab: 720',
+  'Abnahme wiederholt': 'iPad (Simulator)', 'Tests': 'Drehung 3/3', 'Kein Bild': 'nur Verhalten'
+};
+const proof = (change = {}) => Object.entries({ ...PROOF, ...change }).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join('\n');
+const request = { type: 'bug', title: 'New one', desc: `Broken.\n\n${ACCEPT}`, platforms: ['web'], source: 'testflight:new-1', distinct: 'Am nächsten: #7, dort geht es um das Widget.' };
 const labels = i => i.labels.map(l => l.name).sort();
 
 test('the example is valid', () => {
@@ -163,12 +169,12 @@ test('from decision to accepted fix', t => {
   step('apply', paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] } }));
   assert.deepEqual(labels(p.issue(7)), ['bug', 'help wanted', 'intake:now', 'ios']);
   assert.match(p.run(['update', '-'], [{ id: '#7', status: 'testable' }]).stderr, /needs a "result"/);
-  step('update', [{ id: '#7', status: 'testable', result: 'Geändert: zwei Zeilen.' }]);
+  step('update', [{ id: '#7', status: 'testable', result: proof() }]);
   assert.match(p.issue(7).comments.at(-1).body, /Umgesetzt, bitte prüfen[\s\S]*zwei Zeilen/);
   step('apply', paste({ '#7': { from: 'testable', status: 'now', choice: item(7).options[0], note: 'iPad nicht' } }));
   assert.equal(p.item(7).result, undefined); // a rework needs a new check
   assert.match(p.issue(7).comments.at(-1).body, /Nachbessern[\s\S]*iPad nicht/);
-  step('update', [{ id: '#7', status: 'testable', result: 'Geändert: auch iPad.', note: null }]);
+  step('update', [{ id: '#7', status: 'testable', result: proof({ 'Geändert': 'auch iPad.' }), note: null }]);
   step('apply', paste({ '#7': { from: 'testable', status: 'done', choice: item(7).options[0] } }));
   assert.equal(p.issue(7).stateReason, 'COMPLETED');
   assert.deepEqual(labels(p.issue(7)), ['bug', 'help wanted', 'ios']);
@@ -242,8 +248,8 @@ test('pictures go to GitHub with the issue and stay there', t => {
   assert.ok(fs.existsSync(file('10.svg')) && !fs.existsSync(file('neu.svg')));
   const line = /!\[Intake: vorher und Vorschlag\]\(https:[^)]*\)/g;
   const [first] = p.issue(10).body.match(line);
-  assert.equal(p.item(10).desc, 'Broken.');
-  p.run(['update', '-'], [{ id: '#10', desc: 'Neuer Text.' }]);
+  assert.equal(p.item(10).desc, request.desc);
+  p.run(['update', '-'], [{ id: '#10', desc: `Neuer Text.\n\n${ACCEPT}` }]);
   p.run(['apply', '-'], paste({ '#10': { from: 'new', status: 'now' } }));
   assert.deepEqual(p.issue(10).body.match(line), [first]); // a new text and a decision keep the picture
 
@@ -253,7 +259,7 @@ test('pictures go to GitHub with the issue and stay there', t => {
   assert.notEqual(p.issue(10).body.match(line)[0], first);
 
   svg('10-post.svg', '<text>drawn</text>');
-  const done = [{ id: '#10', status: 'testable', result: 'Fertig.' }];
+  const done = [{ id: '#10', status: 'testable', result: proof({ 'Geändert': 'Fertig.', 'Kein Bild': undefined, 'Zweiter Blick': 'passt zur Abnahme' }) }];
   assert.match(p.run(['update', '-'], done).stderr, /real screenshot/);
   svg('10-post.svg', '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" width="5" height="5"/>');
   assert.equal(p.run(['update', '-'], done).status, 0);
@@ -280,6 +286,7 @@ test('build reports pictures that are missing on GitHub', t => {
   assert.match(stderr, /CHECK #4: the picture after the fix[\s\S]*CHECK #7: its picture is not on GitHub/);
   assert.doesNotMatch(stderr, /#1:/); // closed
   assert.equal(p.run(['update', '-'], [{ id: '#7', picture: '7.svg' }]).status, 0);
+  p.change(d => { d.releases['beispiel/siddur-ios']['v1.2.0'] = ['4f1c2ab']; });
   assert.equal(p.run(['update', '-'], [{ id: '#4', status: 'testable' }]).status, 0);
   assert.doesNotMatch(p.run(['build']).stderr, /#[47]/);
 });
@@ -544,7 +551,7 @@ test('the fast lane prepares a fix before the decision, but decides nothing', t 
 
   assert.match(lane(step('apply', paste({ '#7': { from: 'new', status: 'now', urgent: true, choice: item(7).options[0] } }))), /DECIDED: finish[\s\S]*Decided: Name über[\s\S]*Prepared already:\n> Vorbereitet/);
   assert.match(last(7), /Entscheidung: Jetzt\*\*\n\nEilig/);
-  step('update', [{ id: '#7', status: 'testable', result: 'Geändert: zwei Zeilen.' }]);
+  step('update', [{ id: '#7', status: 'testable', result: proof() }]);
   assert.match(last(7), /^\*\*Umgesetzt, bitte prüfen/);
   step('apply', paste({ '#7': { from: 'testable', status: 'done', urgent: false } }));
   assert.deepEqual(labels(p.issue(7)), ['bug', 'ios']);
@@ -586,4 +593,86 @@ test('a comment that needs no action can be marked as read', t => {
   assert.equal(isNew(), 1);
   apply({ from: 'done', read: true, urgent: true, seen: 3 }); // together with the fast lane
   assert.deepEqual([isNew(), p.item(7).urgent, p.item(7).status], [0, true, 'new']);
+});
+
+test('a request says how its fix will be checked before the user decides', t => {
+  const p = project(t);
+  for (const desc of ['Broken.', 'Broken.\n\nAbnahme:\nGerät: iPad\nSchritte: drehen', 'Broken.\n\nAbnahme:\nGerät:\nSchritte: drehen\nErwartet: gut', 'Gerät: iPad\nSchritte: drehen\nErwartet: gut']) {
+    assert.match(p.run(['add', '-'], [{ ...request, desc }]).stderr, /"New one": "desc" needs a block "Abnahme:"/, desc);
+  }
+  assert.equal(p.db().writes, undefined);
+  // Issues written on GitHub have none yet: reported in one line, not refused.
+  assert.match(p.run(['build']).stderr, /^CHECK #9: no "Abnahme"/m);
+  p.run(['update', '-'], [{ id: '#9', platforms: ['web'], desc: `Kopfleiste.\n\n${ACCEPT}` }]);
+  assert.doesNotMatch(p.run(['build']).stderr, /Abnahme/);
+
+  // Approved with the decision: the agent cannot make its own exam easier.
+  const easier = [{ id: '#9', desc: `Kopfleiste.\n\n${ACCEPT.replace('beide Ränder gleich breit', 'sieht gut aus')}` }];
+  p.run(['apply', '-'], paste({ '#9': { from: 'new', status: 'now' } }));
+  assert.match(p.run(['update', '-'], easier).stderr, /#9: the user approved this "Abnahme"/);
+  assert.equal(p.run(['update', '-'], [{ id: '#9', desc: `Neuer Text.\n\n${ACCEPT}, auch nach dem Entsperren` }]).status, 0); // stricter is fine
+  assert.match(p.run(['update', '-'], [{ id: '#9', desc: `Neuer Text.\n\n${ACCEPT}` }]).stderr, /approved this/);
+  p.change(d => { d.issues.find(i => i.number === 9).comments.push({ author: { login: 'anna' }, createdAt: '2026-12-23T09:00:00Z', body: 'Auch auf dem Handy' }); });
+  assert.equal(p.run(['update', '-'], easier).status, 0); // back with the user, who decides again
+});
+
+test('nothing becomes testable without a proof', t => {
+  const p = project(t);
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] } }));
+  const hand = (result, more) => p.run(['update', '-'], [{ id: '#7', status: 'testable', result, ...more }]);
+  const before = p.issue(7);
+  // Looks finished, but nobody repeated what the reporter did, and there is no build to try it in.
+  assert.match(hand('Geändert: Spalte zentriert.\nTesten in: Nächster TestFlight-Build\nTests: 183/183\nNicht geprüft: Drehen auf dem iPad').stderr, /"Vorher: …"[\s\S]*"Nachher: …"[\s\S]*"Abnahme wiederholt: …"/);
+  for (const [change, error] of [
+    [{ 'Abnahme wiederholt': undefined }, /"Abnahme wiederholt: …"/], [{ 'Abnahme wiederholt': '' }, /"Abnahme wiederholt: …"/], [{ 'Abnahme wiederholt': 'nicht möglich, Simulator dreht nicht' }, /"Abnahme wiederholt: …"/],
+    [{ 'Vorher': 'war kaputt' }, /"Vorher" must name the version or commit/], [{ 'Nachher': 'besteht' }, /"Nachher" must name the commit for ios/],
+    [{ 'Kein Bild': undefined }, /"Kein Bild: …"/], [{ 'Testen in': 'Nächster TestFlight-Build' }, /"Testen in" must name the released version for ios/],
+    [{ 'Testen in': 'iOS 9.9.9' }, /ios v9\.9\.9 is not a release that contains 4f1c2ab: gh: Not Found/], [{ 'Nachher': 'iOS abcdef1' }, /ios v1\.3\.0 is not a release that contains abcdef1/]
+  ]) assert.match(hand(proof(change)).stderr, error, JSON.stringify(change));
+  assert.match(hand(proof(), { desc: 'Ohne.' }).stderr, /"Abnahme"/);
+  assert.match(hand(proof(), { desc: null }).stderr, /ERROR: #7: "desc" must be text/);
+  assert.match(hand(5).stderr, /ERROR: #7: "result" must be text/);
+  assert.match(hand(proof(), { platforms: ['ios', 'android'] }).stderr, /"Nachher" must name the commit for android/);
+  assert.deepEqual(p.issue(7), before);
+  // A new function was never broken, so it names no old version, but its test was seen failing.
+  assert.equal(hand(proof({ 'Vorher': 'Test ohne die neue Zeile rot' }), { type: 'request' }).status, 0);
+  assert.equal(p.item(7).status, 'testable');
+});
+
+test('a picture after the fix needs a second look', t => {
+  const p = project(t);
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] } }));
+  fs.writeFileSync(path.join(p.dir, 'svg/7-post.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" width="5" height="5"/></svg>');
+  const hand = change => p.run(['update', '-'], [{ id: '#7', status: 'testable', result: proof({ 'Kein Bild': undefined, ...change }) }]);
+  assert.match(hand().stderr, /"Zweiter Blick: …"/);
+  assert.equal(hand({ 'Zweiter Blick': 'passt zur Abnahme' }).status, 0);
+});
+
+test('a verified fix waits for its release and is not built twice', t => {
+  const p = project(t);
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] }, '#6': { from: 'new', status: 'now' } }));
+  const result = proof({ 'Testen in': undefined });
+  assert.match(p.run(['update', '-'], [{ id: '#7', result: 'Geändert: zwei Zeilen.' }]).stderr, /"Abnahme wiederholt: …"/);
+  assert.equal(p.run(['update', '-'], [{ id: '#7', result }]).status, 0);
+  assert.match(p.issue(7).comments.at(-1).body, /^\*\*Geprüft, wartet auf Release\*\*\n\nGeändert/);
+  assert.equal((p.item(7).comments ?? []).length, 1); // the comment by intake is not shown
+  assert.deepEqual(labels(p.issue(7)), ['bug', 'intake:now', 'ios']);
+  assert.match(p.run(['brief']).stdout, /## Implement now \(1\)\n\n### #6[\s\S]*## Verified, waits for a release \(1\)[^\n]*\n\n- #7 [\s\S]*## Next/);
+  p.run(['build']);
+  assert.deepEqual([7, 6].map(nr => p.page().items[nr - 1].verified), [true, undefined]);
+  assert.equal(p.run(['update', '-'], [{ id: '#7', status: 'testable', result: proof() }]).status, 0);
+  p.run(['build']);
+  assert.equal(p.page().items[6].verified, undefined);
+  assert.match(p.run(['update', '-'], [{ id: '#7', result: 'Geändert: noch etwas.' }]).stderr, /"Abnahme wiederholt: …"/); // the proof cannot be swapped out later
+});
+
+test('a fix prepared on a draft pull request is not verified by the decision', t => {
+  const p = project(t);
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', urgent: true } }));
+  const result = `Vorbereitet: zwei Zeilen (Entwurf).\n${proof({ 'Testen in': undefined })}`;
+  assert.equal(p.run(['update', '-'], [{ id: '#7', result }]).status, 0);
+  assert.match(p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', urgent: true, choice: item(7).options[0] } })).stdout, /DECIDED: finish it[\s\S]*Prepared already/);
+  assert.match(p.run(['update', '-'], [{ id: '#7', result }]).stderr, /still says "Vorbereitet"/);
+  assert.equal(p.run(['update', '-'], [{ id: '#7', result: proof({ 'Testen in': undefined }) }]).status, 0);
+  assert.match(p.run(['brief']).stdout, /DECIDED AND VERIFIED: only the release is missing\n### #7/);
 });

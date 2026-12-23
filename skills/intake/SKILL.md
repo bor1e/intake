@@ -28,7 +28,7 @@ Read the source the user names: pasted text, screenshots, the TestFlight feedbac
 [{
   "type": "bug",
   "title": "Kleines Widget schneidet lange Namen ab",
-  "desc": "Gemeldet von: Joshua F. · TestFlight, Build 118 · iPhone, iOS 27.3 · 21.12.2026\n\n> Das sah vorher besser aus.\n\nScreenshot: kleines Widget, oben und unten abgeschnitten.\n\nEinschätzung: Name und Uhrzeit stehen in einer Zeile. Erwartet: beides ganz lesbar.",
+  "desc": "Gemeldet von: Joshua F. · TestFlight, Build 118 · iPhone, iOS 27.3 · 21.12.2026\n\n> Das sah vorher besser aus.\n\nScreenshot: kleines Widget, oben und unten abgeschnitten.\n\nEinschätzung: Name und Uhrzeit stehen in einer Zeile.\n\nAbnahme:\nGerät: iPhone, kleines Widget, größte Schriftstufe ohne Bedienungshilfen\nSchritte: Widget mit „Mincha Gedola (frühestens)“ anzeigen\nErwartet: der ganze Name und die Uhrzeit sind lesbar, nirgends „…“",
   "platforms": ["ios"],
   "source": "testflight:abc123",
   "question": "Wie bekommt der Name genug Platz?",
@@ -40,7 +40,7 @@ Read the source the user names: pasted text, screenshots, the TestFlight feedbac
 }]
 ```
 
-- `desc` has four parts: who reported it, their exact words as a quote, what the screenshot shows, and your own reading, kept apart.
+- `desc` has five parts: who reported it, their exact words as a quote, what the screenshot shows, and your own reading, kept apart, and at the end the `Abnahme` (step 2).
 - Name reporters by first name and initial (`Joshua F.`), or `anonym`. Never write an e-mail address, a phone number or a full name into an issue: its history stays visible. This also applies to screenshots. The `source` leads back to the original.
 - If somebody else reports the same problem, add their `Gemeldet von` line to the existing issue instead of creating a second one.
 - Compare each request with **all** issues, open and closed, and with the others you are about to create, by meaning, not by words. Would the same fix settle both, or would the user decide the same thing twice? Then it is one issue: extend the existing one with `update`. Otherwise write into `distinct` which one is closest and what is different. It is not stored; `add` refuses requests without it.
@@ -80,6 +80,19 @@ For each new request, first read the general rules (`FS-00.x`), then the code. T
 - Issues opened directly on GitHub often lack platforms and type. Set them, and keep the author's text.
 - Read the comments of others (`intake brief` and the page show them). If one changes the picture, for example a second platform, update the issue and mention it.
 - If two issues belong together, name the other one in `desc`: `Gleiche Ursache wie #38`.
+- End `desc` with the **Abnahme**: how everybody will see that it is done. The user approves it together with **Jetzt**, so write it before the decision. `add` refuses requests without it, and `build` names the issues that lack it:
+
+  ```text
+  Abnahme:
+  Gerät: iPad, iPadOS 27
+  Schritte: Schacharit quer öffnen → Schriftgröße entsperren → ins Hochformat drehen
+  Erwartet: linker und rechter Rand gleich breit, kein Text außerhalb des Fensters
+  ```
+
+  - `Gerät` is the kind of device the reporter used; add others that can break in the same way. `alle` if it does not matter.
+  - `Schritte` repeat what the reporter did, on one line. A new function gets the steps of its first use.
+  - `Erwartet` can be measured or seen without interpretation: a number, a text, a position. „Sieht gut aus“ is none.
+  - After the decision you can add to its lines, never weaken them. If it turns out to be wrong, tell the user; they can send the request back with **Überarbeiten**. If the user decided on a request without one, add it and show it to them before you implement.
 - Add `question` and 2–4 `options` when there is more than one sensible way to do it. An option is a complete, selectable answer. If the fix is obvious, ask nothing.
 - Add `proposal` (0-based index) with a one-sentence `reason` when you can recommend one. If the answer is a fact only somebody else knows, leave `proposal` out and say in `desc` who knows it. Halachic questions go to a rabbi: never recommend an answer yourself.
 - If the change is visible, draw an SVG **before** the decision: current state on the left, proposed state on the right, the difference marked. Use [this example](https://raw.githubusercontent.com/bor1e/intake/main/example/svg/7.svg) as a pattern. With a screenshot, save it as a JPG in `svg/` too and place it with `<image href="widget-namen.jpg" …/>`; it is embedded for you. Scale it down first, about 500 px wide is enough.
@@ -159,10 +172,10 @@ Only the user makes a request urgent: with **Eilig** on the page, or by telling 
 1. Build what the note says, otherwise the recommended option. If there is neither, or the question is halachic, ask the user in the chat first.
 2. Make the smallest change that solves it, on its own branch from `main`, without cleaning up around it. Write the failing test first and run all tests: urgent does not mean unchecked. Compare a prayer text with its source and name the source.
 3. Open a **draft** pull request with `Refs owner/repo#7`. Do not merge it and do not release anything.
-4. Take a screenshot as `svg/<number>-post.svg` if the change is visible (step 5).
-5. Run `intake update` with a `result` in the form of step 5, and no `status`. Its first line names the option you built and the pull request: `Vorbereitet: Name über zwei Zeilen (Entwurf siddur-ios#31)`. If you worked from a note, set it to `null`. Then publish the page and tell the user at once.
+4. Repeat the `Abnahme` on the branch, and take a screenshot as `svg/<number>-post.svg` if the change is visible (step 5).
+5. Run `intake update` with a `result` in the form of step 5, as far as it is known, and no `status`. Its first line names the option you built and the pull request: `Vorbereitet: Name über zwei Zeilen (Entwurf siddur-ios#31)`. If you worked from a note, set it to `null`. Then publish the page and tell the user at once.
 
-**Decided (Jetzt):** if the user chose another option than the prepared one, change it first. Then finish the pull request the way the repository requires, go on with step 5, and tell the user which build has the fix.
+**Decided (Jetzt):** if the user chose another option than the prepared one, change it first. Then finish the pull request the way the repository requires, go on with step 5, and tell the user which build has the fix. Urgent does not shorten the proof: without `Vorbereitet`, with all its lines.
 
 If `apply` prints `PREPARED FIX`, the user does not want it like this: close the draft pull request, or rework it if they sent it back.
 
@@ -187,24 +200,38 @@ In a public discussion `apply` thanks and mentions the people by itself. Post no
 Do the **Fast lane** before these replies if it holds anything. Then work through the rest of the brief:
 
 1. Do the items under **Refine** (step 2) and rebuild the page.
-2. Read the general rules, then implement the items under **Implement now**, in the repositories named there. For a bug, write the failing test first. Follow the decision and the note, not your own earlier proposal. If an item says `STILL OPEN`, ask first.
+2. Read the general rules, then implement the items under **Implement now**, in the repositories named there. Repeat the `Abnahme` first and see it fail, then write it as a test that fails, for a new function too. Test what the user sees in the running app; a unit test of a helper is no replacement. Follow the decision and the note, not your own earlier proposal. If an item says `STILL OPEN`, ask first.
 3. If the expected behaviour is new or was unclear, change its scenario in the feature set in the same piece of work. A plain typo needs none.
 4. Write `Refs owner/repo#7` in the commit and the pull request. Never `Closes` or `Fixes`: only the user closes an issue, with **Passt**.
-5. Verify the fix yourself, then write `result` in German, in this form:
+5. Prove the fix, then write `result` in German, in this form:
 
    ```text
    Geändert: Die Suche ignoriert Niqqud im Suchwort.
-   Testen in: TestFlight 0.38.0, Android main
+   Testen in: iOS 0.38.0 (TestFlight), Android 0.30.0
    Prüfen:
    1. „שָׁלוֹם“ suchen: gleiche Treffer wie bei „שלום“.
    2. Ein Wort suchen, das es nicht gibt: weiterhin kein Treffer.
-   Tests: SearchTests iOS 14/14, Android 14/14
+   Vorher: iOS 0.37.0 und Android 0.29.0 finden „שָׁלוֹם“ 0-mal, „שלום“ 12-mal
+   Nachher: iOS 4f1c2ab, Android 9d03e7c: beide Wörter 12-mal
+   Abnahme wiederholt: iPhone 17 (Simulator, iOS 27.3), Pixel 9 (Emulator)
+   Tests: SearchTests iOS 14/14, Android 14/14, https://github.com/owner/siddur-ios/actions/runs/1
+   Zweiter Blick: Screenshot passt zur Abnahme
    Regeln: FS-00.2
    Nicht geprüft: iPad
    ```
 
-   Give 1–3 checks a person can do in a minute, each with what they should see. Name only tests you ran, and say what you did not check. Leave out `Regeln` if none applies.
-6. If the change is visible, take a screenshot of the fixed app and place it in `svg/<number>-post.svg`: before on the left, the screenshot on the right (embedded as in step 2). Never draw the result; the build rejects a post picture without an image. If you cannot take a screenshot, leave the picture out and say so under `Nicht geprüft`.
-7. Once the user can try it, run `intake update` with `"status": "testable"` and the `result` (it posts the result and the picture after the fix as a comment), then `intake build`, and give the user the page. After **Nachbessern**, write a new `result` and take a new screenshot.
+   - `Vorher`: the `Abnahme` fails on the reported version or commit, with what you saw. For a new function: how you saw its test fail once, for example without the new code.
+   - `Nachher`: it passes on the commit you name for **each** platform, by its name in `repos`. The commit has to be pushed.
+   - `Abnahme wiederholt`: the device on which you did all its steps in the running app. If you could not do them, the request is not finished: find a way or tell the user, and leave it under **Jetzt**. `Nicht geprüft` is for what goes beyond the `Abnahme`.
+   - `Tests`: only tests you ran, best with the CI run. If a test that existed before fails, find out whether the test or the app is wrong; loosen, skip or delete it only if the user agrees. A test that passes only sometimes is a bug: do not just run it again.
+   - `Prüfen`: 1–3 checks a person can do in a minute, each with what they should see.
+   - Each of these is one line, `Prüfen` apart. Leave out `Regeln` if none applies.
+6. If the change is visible, take a screenshot of the fixed app and place it in `svg/<number>-post.svg`: before on the left, the screenshot on the right (embedded as in step 2). It shows the state named under `Erwartet`. Never draw the result; the build rejects a post picture without an image.
+   - **Zweiter Blick**: give the `Abnahme` and the screenshot to a fresh agent, without your code or your opinion, and ask whether the picture shows what is expected and what else looks wrong. One round: fix what is right about its answer, and write the rest into this line. If you cannot start another agent, compare them yourself and say so there.
+   - Only if nothing is visible, leave the picture out and write `Kein Bild: <reason>` instead of `Zweiter Blick`.
+7. Hand it in with `intake update`; it refuses a `result` that lacks a line, and posts the result and the picture as a comment. Then build the page and give it to the user.
+   - **Not released yet:** only the `result`, without `Testen in` and without a `status`. The request stays under **Jetzt**, marked **Wartet auf Release**, and the brief lists it apart, so that nobody builds it twice.
+   - **Released:** the same `result` with `Testen in`, and `"status": "testable"`. `update` asks GitHub whether that version contains the commit. Wait until the build can be installed. A `core` change reaches the user inside the apps: name the app versions that carry it as well.
+   - Never ask the user for **Passt** before that. After **Nachbessern**, prove it again: the `Abnahme` missed what the user saw, so add that to its lines first. Take a new screenshot.
 
 Do not start anything under **Next** or **In discussion**.

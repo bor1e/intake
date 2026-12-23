@@ -17,6 +17,14 @@ const text = () => {
   return body;
 };
 if (group === 'api') {
+  // Which commits a release contains: { "owner/name": { "v1.3.0": ["4f1c2ab"] } }
+  const compare = cmd.match(/^repos\/(.+)\/compare\/(\w+)\.\.\.(.+)$/);
+  if (compare) {
+    const commits = db.releases?.[compare[1]]?.[compare[3]];
+    if (!commits) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
+    console.log(commits.includes(compare[2]) ? 'ahead' : 'behind');
+    process.exit(0);
+  }
   const [owner, name] = ['owner', 'name'].map(k => all('-f').find(a => a.startsWith(`${k}=`)).slice(k.length + 1));
   console.log((db.pulls?.[`${owner}/${name}`] ?? []).map(p => JSON.stringify(p)).join('\n'));
   process.exit(0);
