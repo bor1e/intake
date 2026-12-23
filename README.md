@@ -69,7 +69,7 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | `npx github:bor1e/intake apply online [dir]` | Apply the decisions you made on the online copy, then publish again |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
-These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v3.4.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
+These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v3.5.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
 
 To see the example: download this repository and open `example/intake.html` in the browser.
 
@@ -84,6 +84,12 @@ now ──▶ testable ──▶ done                    built and checked, then
 ```
 
 The status answers "if" and "when" together, so there is no separate priority, horizon or roadmap field. "How" is the chosen option plus your note.
+
+## When somebody comments later
+
+A comment that is newer than your last decision brings the request back under **Offen**, marked **Neuer Kommentar**, also if it is planned, closed or rejected. Your decision stands until you decide again; any new decision, even the same one, clears the mark. If the comment arrives after the page was built, `apply` skips the decision instead of hiding the comment. Requests in public discussion are not marked, because comments are expected there.
+
+Only the repository that holds the issues is read. Keep one issue per topic, so that comments do not end up in an app repository.
 
 ## A closer look before deciding
 

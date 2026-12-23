@@ -422,3 +422,27 @@ test('a closer look brings back one screenshot per option', t => {
   p.run(['build']);
   assert.equal(p.page().items[6].variants, undefined); // old pictures never stand next to new options
 });
+
+test('a comment after the decision brings the request back', t => {
+  const p = project(t);
+  const say = (nr, body, day) => p.change(d => (d.issues.find(i => i.number === nr).comments ??= []).push({ author: { login: 'anna' }, createdAt: `2026-12-${day}T09:00:00Z`, body }));
+  const isNew = nr => (p.item(nr).comments ?? []).filter(c => c.isNew).map(c => c.text);
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'later' }, '#6': { from: 'new', status: 'rejected' }, '#5': { from: 'new', status: 'discuss' } }));
+  assert.deepEqual(isNew(7), []); // the older comment was known
+  for (const nr of [7, 6, 5]) say(nr, 'Neuer Vorschlag', 23);
+  say(9, 'Noch nicht entschieden', 23);
+  assert.deepEqual([7, 6, 5, 9].map(nr => isNew(nr).length), [1, 1, 0, 0]);
+  const b = p.run(['build']);
+  assert.match(b.stdout, /NEW COMMENT #6 \(rejected\)[^\n]*anna, 2026-12-23\nNEW COMMENT #7 \(later\)/);
+  assert.match(p.run(['brief']).stdout, /## New comments since the decision \(2\)[\s\S]*Status: later\n### #7[\s\S]*NEW comment by anna, 2026-12-23:\n> Neuer Vorschlag/);
+  p.run(['update', '-'], [{ id: '#7', title: 'Verfeinert' }]);
+  assert.equal(isNew(7).length, 1); // only the user's decision clears it
+
+  const stale = p.run(['apply', '-'], paste({ '#7': { from: 'later', status: 'now', seen: 1 } }));
+  assert.match(stale.stderr, /SKIPPED #7: somebody commented after/);
+  p.change(d => { d.now = '2026-12-24T09:00:00Z'; });
+  const r = p.run(['apply', '-'], paste({ '#7': { from: 'later', status: 'later', seen: 2 } }));
+  assert.match(r.stdout, /since the decision \(1\)/);
+  assert.deepEqual(isNew(7), []);
+  assert.equal(p.item(7).status, 'later');
+});

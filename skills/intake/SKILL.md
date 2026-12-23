@@ -48,6 +48,12 @@ Read the source the user names: pasted text, screenshots, or the TestFlight feed
   - `rejected`: create nothing. Tell the user that they decided this before, with their note, and ask only if the report brings something new.
   - `done`, and the reporter's build is older than the fix: create nothing. Tell the user it is fixed and from which build on.
   - `done`, and the build contains the fix, or you cannot tell: create a new issue that starts with `Wieder aufgetreten, siehe #12`, and say which build it was.
+- `build` prints `NEW COMMENT` for each issue somebody commented on after the user's decision, and `brief` shows the text. Sort each one before the user sees the page, without changing the status:
+  - Only information or agreement: change nothing. The user sees it on the page.
+  - A new proposal, or facts that change the question: update `desc`, `question`, `options`, `proposal` and `picture` with `intake update`, and name the commenter in `desc`. If work is already under way or a pull request exists, say how it relates to the comment.
+  - A problem reported on a closed issue: treat it as new feedback, as described above for a match that is closed.
+  Tell the user in one line per issue what is new. Do not answer the commenter yourself.
+- One topic has one issue. If the same topic also has issues in the app repositories, comments there are not seen: carry them over, and suggest to the user to close those with a link to the issue in `repo`. Close them only after the user agrees.
 - A rule and the single bug it comes from are one issue, of type `rule`: put the report, the screenshot and the cause into it. Create the bug separately only if it needs a decision of its own.
 - One request per issue. Split feedback that contains two; both keep the same `source`, each gets the screenshot it is about, and each names the other (`Gehört zu #25`).
 - `type` is `bug`, `request` or `text` (wording, niqqud, transliteration). `rule` is for step 3.
