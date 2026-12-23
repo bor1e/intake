@@ -49,7 +49,7 @@ Read the source the user names: pasted text, screenshots, or the TestFlight feed
   - `done`, and the reporter's build is older than the fix: create nothing. Tell the user it is fixed and from which build on.
   - `done`, and the build contains the fix, or you cannot tell: create a new issue that starts with `Wieder aufgetreten, siehe #12`, and say which build it was.
 - `build` prints `NEW COMMENT` for each issue somebody commented on after the user's decision, and `brief` shows the text. Sort each one before the user sees the page, without changing the status:
-  - Only information or agreement: change nothing. The user sees it on the page.
+  - Only information or agreement: change nothing. The user sees it on the page and can click **Gelesen**: that clears the mark, keeps the status, and needs no reply.
   - A new proposal, or facts that change the question: update `desc`, `question`, `options`, `proposal` and `picture` with `intake update`, and name the commenter in `desc`. If work is already under way or a pull request exists, say how it relates to the comment.
   - A problem reported on a closed issue: treat it as new feedback, as described above for a match that is closed.
   - A request in discussion (`discuss`): change nothing; the page shows the user a red number.

@@ -51,10 +51,11 @@ legend{font-weight:600;padding:0;margin-bottom:6px}
 .opt em{font-style:normal;color:var(--ok);font-size:13px;font-weight:600}
 textarea{display:block;width:100%;min-height:64px;resize:vertical;margin:4px 0 12px}
 .need{border-color:var(--bad)!important}
-.acts{display:flex;flex-wrap:wrap;gap:8px}
-.acts button,.bar button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 15px;font-weight:550}
-.acts button:hover,.bar button:hover{border-color:var(--ink)}
-.acts button[aria-pressed=true],.bar .go{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
+.acts,.ack{display:flex;flex-wrap:wrap;gap:8px}
+.ack{align-items:center;margin:8px 0 14px}
+.acts button,.ack button,.bar button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 15px;font-weight:550}
+.acts button:hover,.ack button:hover,.bar button:hover{border-color:var(--ink)}
+.acts button[aria-pressed=true],.ack button[aria-pressed=true],.bar .go{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
 .hint{color:var(--bad);font-size:13px;min-height:20px;margin:6px 0 0}
 .empty{text-align:center;color:var(--dim);padding:48px 0}
 .bar{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:10px 18px;display:flex;gap:10px;justify-content:center;align-items:center}
@@ -88,6 +89,7 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
   .acts button:last-child:nth-child(4n+3),.acts:has(:nth-child(2):last-child) button{grid-column:span 2}
   .acts button:last-child:nth-child(4n+6){grid-column:span 3}
   body:has(.bar:not([hidden])) .acts{bottom:64px}
+  .ack button{min-height:44px}
   .bar{padding:10px;min-height:64px;font-size:14px}
   .bar{gap:8px}
   .bar button{font-size:13px;padding:7px 9px;white-space:nowrap}
@@ -109,7 +111,8 @@ const DATA = JSON.parse(document.getElementById('data').textContent);
 const t = {
   tabs: { undecided: 'Offen', discuss: 'In Diskussion', test: 'Zu testen', planned: 'Geplant', later: 'Später', closed: 'Erledigt' },
   status: { new: 'Offen', look: 'Varianten in Arbeit', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
-  act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', look: 'Genauer ansehen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern' },
+  act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', look: 'Genauer ansehen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern', read: 'Gelesen' },
+  readHint: 'Nichts zu tun, Status bleibt.', readNote: 'Eine Notiz gehört zu einer Entscheidung. Bitte einen der Knöpfe unten wählen.',
   urgent: 'Eilig', notUrgent: 'Nicht mehr eilig', prepared: 'Lösung vorbereitet, noch nicht übernommen',
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
   search: 'Suchen', issue: 'Issue', discussion: 'Öffentliche Diskussion', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, newComment: 'Neuer Kommentar', unread: n => n === 1 ? '1 mit neuen Kommentaren' : `${n} mit neuen Kommentaren`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen', variant: 'Variante',
@@ -130,7 +133,7 @@ const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 're
 
 // The fast lane is not a decision of its own: the agent prepares the fix, the user still decides.
 const isUrgent = it => it.urgent === true && ['new', 'now', 'testable'].includes(it.status);
-const KEEPS_URGENT = ['now', 'refine', 'rework'];
+const KEEPS_URGENT = ['now', 'refine', 'rework', 'read'];
 const flagged = it => !!view(it).urgent !== isUrgent(it);
 const touched = it => !!view(it).act || flagged(it);
 
@@ -158,12 +161,14 @@ const view = it => drafts[it.id] || { choice: it.choice ?? it.options?.[it.propo
 const edit = (id, change) => { drafts[id] = { base: fingerprint(byId[id]), ...view(byId[id]), ...change }; persist(); online?.save(id, drafts[id], decision(id)); };
 const decided = () => Object.entries(drafts).filter(([id]) => touched(byId[id]));
 
+const seen = it => (it.comments ?? []).filter(c => !c.mine).length;
 // An untouched recommendation only counts as a choice once the item is actually planned.
 function decision(id) {
   const it = byId[id], d = drafts[id];
   if (!d || !touched(it)) return null;
-  const open = !d.act ? d.choice === it.options?.[it.proposal] && !it.choice : ['look', 'discuss'].includes(d.act) || (['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal]);
-  return { from: it.status, status: d.act ? RESULT[d.act] : undefined, urgent: !!d.urgent, choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined, seen: (it.comments ?? []).filter(c => !c.mine).length };
+  if (d.act === 'read' && !flagged(it)) return { from: it.status, read: true, seen: seen(it) };
+  const open = !d.act || d.act === 'read' ? d.choice === it.options?.[it.proposal] && !it.choice : ['look', 'discuss'].includes(d.act) || (['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal]);
+  return { from: it.status, status: RESULT[d.act], read: d.act === 'read' || undefined, urgent: !!d.urgent, choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined, seen: seen(it) };
 }
 
 // Opening a request in discussion marks its comments as read, on this device.
@@ -213,6 +218,7 @@ function card(it) {
       <p class="desc" dir="auto">${esc(it.desc)}</p>
       ${it.status === 'testable' || it.post ? '' : pic}
       ${(it.comments ?? []).map(c => `<div class="comment${c.isNew ? ' isnew' : ''}" dir="auto"><b>${c.isNew ? `<span class="new">${t.newComment}</span> · ` : ''}${esc(c.by)} · ${esc(c.date)}</b>${esc(c.text)}</div>`).join('')}
+      ${hasNews(it) && it.status !== 'discuss' ? `<div class="ack"><button data-act="read" aria-pressed="${d.act === 'read'}">${t.act.read}</button><span class="dim">${t.readHint}</span></div>` : ''}
       ${it.options ? `<fieldset><legend dir="auto">${esc(it.question)}</legend>
         <div class="${it.variants ? 'shots' : ''}">${it.options.map((o, i) => it.variants ? `<div>${shot(i)}${radio(o, `${i + 1}. ${o}`, i === it.proposal)}</div>` : radio(o, o, i === it.proposal)).join('')}</div>${radio('', t.other)}
         ${it.reason ? `<div class="dim" dir="auto">${t.rec}: ${esc(it.reason)}</div>` : ''}</fieldset>` : ''}
@@ -243,6 +249,7 @@ function openFirst() { openId = visible().find(i => !touched(i))?.id ?? null; }
 function decide(it, act, cardEl) {
   const d = view(it);
   const problem = d.act === act ? '' // second click takes the decision back
+    : act === 'read' ? (d.note.trim() !== (it.note ?? '') ? t.readNote : '')
     : ['refine', 'rework'].includes(act) && (!d.note.trim() || d.note === it.note) ? t.needNote
     : ['now', 'next'].includes(act) && it.options && !d.choice && !d.note.trim() ? t.needHow : '';
   cardEl.querySelector('.hint').textContent = problem;
@@ -265,7 +272,17 @@ $('q').oninput = $('plat').onchange = render;
 $('list').addEventListener('toggle', e => { if (e.target.open) { openId = e.target.dataset.id; markRead(byId[openId]); if (e.target.getBoundingClientRect().top < 0) e.target.scrollIntoView(); } else if (openId === e.target.dataset.id) openId = null; }, true);
 $('list').addEventListener('input', e => {
   const id = e.target.closest('[data-id]').dataset.id;
-  edit(id, e.target.type === 'radio' ? { choice: e.target.value } : { note: e.target.value });
+  const change = e.target.type === 'radio' ? { choice: e.target.value } : { note: e.target.value };
+  if (view(byId[id]).act !== 'read') return edit(id, change);
+  // Writing something is more than reading: take "Gelesen" back.
+  edit(id, { ...change, act: undefined });
+  const card = e.target.closest('[data-id]');
+  card.querySelector('[data-act=read]').ariaPressed = 'false';
+  const badge = card.querySelector('.badge');
+  badge.className = 'badge';
+  badge.textContent = t.status[byId[id].status];
+  $('bar').hidden = !decided().length;
+  showCount();
 });
 $('list').addEventListener('click', e => {
   if (e.target.matches('.pic')) { $('zoom').firstChild.src = e.target.src; $('zoom').className = e.target.naturalHeight > e.target.naturalWidth ? 'tall' : ''; $('zoom').showModal(); }

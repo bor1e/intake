@@ -24,7 +24,7 @@ const TYPE_LABEL = { bug: 'bug', request: 'enhancement', text: 'text', rule: 'ru
 const TYPES = Object.keys(TYPE_LABEL);
 const OPEN_LABELS = ['look', 'discuss', 'now', 'next', 'later', 'testable'].map(s => `intake:${s}`);
 // What the ```intake block of an issue holds. Everything else is the issue itself: title, text, labels, open or closed.
-const BLOCK = ['source', 'question', 'options', 'proposal', 'reason', 'choice', 'note', 'result', 'discussion', 'urgent'];
+const BLOCK = ['source', 'question', 'options', 'proposal', 'reason', 'choice', 'note', 'result', 'discussion', 'urgent', 'read'];
 const KEYS = ['id', 'type', 'status', 'title', 'desc', 'platforms', 'created', 'url', 'comments', ...BLOCK];
 // The fast lane: only the user sets it. The label shows it on GitHub; the block decides.
 const URGENT = 'intake:urgent';
@@ -75,6 +75,8 @@ export function validate(it, repos) {
   check(it.discussion === undefined || PUBLIC_URL.test(it.discussion), '"discussion" must be the URL of the public issue');
 
   check(it.urgent === undefined || it.urgent === true, '"urgent" must be true, or null to remove it');
+
+  check(it.read === undefined || (isText(it.read) && !Number.isNaN(Date.parse(it.read))), '"read" must be the time of the last comment the user has read');
 
   // Nobody can accept a fix without knowing what was done and what to try.
   check(it.result || it.status !== 'testable', 'needs a "result" before it is testable: what changed, where to try it, 1–3 things to check, tests run');
@@ -151,13 +153,17 @@ export function fromIssue(issue, repos) {
   };
   const all = issue.comments ?? [];
   const lastDecision = all.filter(c => !c.via && c.body.startsWith('**Entscheidung: ')).at(-1)?.createdAt;
+  // "Gelesen" on the page: the user knows every comment up to this one, and none of them needs an answer.
+  let read;
+  try { read = JSON.parse([...body.matchAll(FENCE)].at(-1)[1]).read; } catch { /* no block, or reported below */ }
+  const knownUntil = [lastDecision, read].filter(isText).sort().at(-1);
   // The user's own comment, written by hand or as "reply", answers everything before it. After a decision, the others wait for an answer.
-  const unanswered = all.slice(all.findLastIndex(c => !c.via && c.viewerDidAuthor && !OWN_COMMENT.test(c.body)) + 1);
+  const unanswered = all.slice(all.findLastIndex(c => !c.via && c.viewerDidAuthor && !OWN_COMMENT.test(c.body)) + 1).filter(c => !(c.createdAt <= read));
   // If somebody wrote again since, the reply waits for the next decision.
   const waiting = people(unanswered.filter(c => !(c.createdAt < lastDecision))).length ? [] : people(unanswered);
-  const comments = shown(all, lastDecision);
+  const comments = shown(all, knownUntil);
   if (comments.length) base.comments = comments;
-  const meta = { labels, closed, image, decidedAt: lastDecision, waiting, unanswered: people(unanswered), postImage: all.some(c => c.body.includes('![Intake: nach der Umsetzung]')), item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
+  const meta = { labels, closed, image, decidedAt: knownUntil, newest: all.map(c => c.createdAt).sort().at(-1), waiting, unanswered: people(unanswered), postImage: all.some(c => c.body.includes('![Intake: nach der Umsetzung]')), item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
   const block = [...body.matchAll(FENCE)].at(-1);
   if (!block) return meta;
   let fields;
@@ -250,6 +256,7 @@ function loadDiscussions(repo, entries) {
     if (!found) { console.error(`CHECK ${item.id}: its public discussion ${url} was not found`); continue; }
     open.delete(url);
     const comments = shown(found.comments ?? [], decidedAt, ' (öffentlich)');
+    entry.newest = [entry.newest, ...(found.comments ?? []).map(c => c.createdAt)].filter(Boolean).sort().at(-1);
     entry.publicPeople = people(found.comments ?? []);
     if (comments.length) item.comments = [...(item.comments ?? []), ...comments];
   }
@@ -392,7 +399,7 @@ function update(dir, input) {
       return { id, reply };
     }
     const old = entry.invalid ?? entry.item;
-    if ('choice' in change) errs.push(`${id}: only the user sets "choice"`);
+    for (const k of ['choice', 'read']) if (k in change) errs.push(`${id}: only the user sets "${k}"`);
     if (change.status !== undefined && !(change.status === 'testable' && ['now', 'testable'].includes(old.status))) errs.push(`${id}: only "now" can become "testable" here; all else is the user's decision`);
     const it = { ...old, ...change };
     for (const k of BLOCK) if (it[k] === null) delete it[k];
@@ -587,6 +594,8 @@ function answerPublic(from, it, names = []) {
   if (['done', 'rejected'].includes(it.status)) gh(['issue', 'close', nr, '-R', repo, '--reason', it.status === 'done' ? 'completed' : 'not planned']);
 }
 
+const known = it => it.comments ? { comments: it.comments.map(({ isNew, ...c }) => c) } : {};
+
 function apply(dir, input) {
   const data = load(dir);
   const patch = parse(input.match(/```json\s*\n([\s\S]*?)\n```/)?.[1] ?? input, 'decisions');
@@ -596,6 +605,8 @@ function apply(dir, input) {
   for (const [id, d] of Object.entries(patch.decisions ?? {})) {
     const entry = data.entries.find(e => e.item.id === id);
     const it = entry?.item;
+    // "Gelesen": the new comments need no action. Nothing else changes, and nobody is notified.
+    const readOnly = d.status === undefined && d.read === true;
     // The user can call a request urgent without deciding it. It stays where it is, or opens again.
     const flagOnly = d.status === undefined && typeof d.urgent === 'boolean';
     const status = !flagOnly ? d.status : d.urgent && it && !canBeUrgent(it.status) ? 'new' : it?.status;
@@ -604,12 +615,13 @@ function apply(dir, input) {
       : it.status !== d.from ? `is "${it.status}" by now, was "${d.from}" on the page`
       : d.choice && !it.options?.includes(d.choice) ? 'its options have changed since'
       : d.seen < (it.comments ?? []).filter(c => !c.mine).length ? 'somebody commented after the page was built: show the user the comment and ask again'
-      : !flagOnly && !allowed.includes(d.status) ? `"${d.status}" is not a decision`
+      : !flagOnly && !readOnly && !allowed.includes(d.status) ? `"${d.status}" is not a decision`
       : '';
     if (stale) { console.error(`SKIPPED ${id}: ${stale} · decision was ${JSON.stringify(d)}`); process.exitCode = 2; continue; }
-    const next = { ...it, status, choice: (!['discuss', 'look'].includes(status) && d.choice) || undefined, note: d.note || undefined, urgent: ((d.urgent ?? it.urgent) && status !== 'done' && canBeUrgent(status)) || undefined };
+    if (readOnly && !flagOnly) { planned.push([entry, { ...it, read: entry.newest, ...known(it) }, '', d.from, true]); continue; }
+    const next = { ...it, ...(readOnly && { read: entry.newest, ...known(it) }), status, choice: (!['discuss', 'look'].includes(status) && d.choice) || undefined, note: d.note || undefined, urgent: ((d.urgent ?? it.urgent) && status !== 'done' && canBeUrgent(status)) || undefined };
     if (flagOnly) { planned.push([entry, next, isUrgent(next) === isUrgent(it) ? '' : urgentComment(isUrgent(next)), d.from, flagOnly]); continue; }
-    if (next.comments) next.comments = next.comments.map(({ isNew, ...c }) => c); // decided with these in view
+    Object.assign(next, known(next)); // decided with these in view
     const wanted = isPrepared(it) && status === 'now';
     if (isPrepared(it) && !wanted) console.log(`PREPARED FIX ${id} is not wanted like this (${status}): ${status === 'new' ? 'rework' : 'close'} its draft pull request. It was:\n${it.result.replace(/^/gm, '> ')}\n`);
     if (d.status !== 'done' && !wanted) delete next.result; // a rework needs a new check, not the old one

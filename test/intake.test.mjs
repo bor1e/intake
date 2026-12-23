@@ -539,3 +539,31 @@ test('the fast lane prepares a fix before the decision, but decides nothing', t 
   assert.equal(p.item(5).urgent, undefined);
   assert.equal(last(5), '**Nicht mehr eilig**');
 });
+
+test('a comment that needs no action can be marked as read', t => {
+  const p = project(t);
+  const say = (body, day) => p.change(d => (d.issues.find(i => i.number === 7).comments ??= []).push({ author: { login: 'anna' }, createdAt: `2026-12-${day}T09:00:00Z`, body }));
+  const apply = d => p.run(['apply', '-'], paste({ '#7': d }));
+  const isNew = () => (p.item(7).comments ?? []).filter(c => c.isNew).length;
+  p.run(['update', '-'], [{ id: '#7', note: null }]);
+  apply({ from: 'new', status: 'done', choice: item(7).options[0] });
+  say('Funktioniert, danke', 23);
+  const before = p.issue(7), old = p.item(7);
+  assert.equal(isNew(), 1);
+  assert.match(p.run(['update', '-'], [{ id: '#7', read: '2026-12-24T09:00:00Z' }]).stderr, /only the user sets "read"/);
+
+  assert.match(apply({ from: 'done', read: true, seen: 1 }).stderr, /SKIPPED #7: somebody commented/);
+  const r = apply({ from: 'done', read: true, seen: 2 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /since the decision \(0\)[\s\S]*Answer the commenters \(0\)/);
+  assert.equal(isNew(), 0);
+  assert.deepEqual([p.issue(7).comments, p.issue(7).state, p.issue(7).labels], [before.comments, before.state, before.labels]);
+  const { read, comments, ...now } = p.item(7), { comments: _, ...then } = old;
+  assert.equal(read, '2026-12-23T09:00:00Z');
+  assert.deepEqual(now, then); // choice, note and status stay
+
+  say('Doch noch etwas', 24);
+  assert.equal(isNew(), 1);
+  apply({ from: 'done', read: true, urgent: true, seen: 3 }); // together with the fast lane
+  assert.deepEqual([isNew(), p.item(7).urgent, p.item(7).status], [0, true, 'new']);
+});
