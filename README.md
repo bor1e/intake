@@ -89,6 +89,8 @@ The status answers "if" and "when" together, so there is no separate priority, h
 
 A comment that is newer than your last decision brings the request back under **Offen**, marked **Neuer Kommentar**, also if it is planned, closed or rejected. Your decision stands until you decide again; any new decision, even the same one, clears the mark. If the comment arrives after the page was built, `apply` skips the decision instead of hiding the comment. Requests in public discussion are not marked, because comments are expected there.
 
+Once you have decided, `apply` lists the people who are waiting for an answer. The agent writes each of them one reply under your name, with an @mention: warm, calm and positive, with a small joke where it fits. If you answer on GitHub yourself, no second reply is written, and your own comments never count as new. In a public discussion, `apply` thanks and mentions everybody who took part.
+
 Only the repository that holds the issues is read. Keep one issue per topic, so that comments do not end up in an app repository.
 
 ## A closer look before deciding

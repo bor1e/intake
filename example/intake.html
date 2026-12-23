@@ -150,7 +150,7 @@ function decision(id) {
   const it = byId[id], d = drafts[id];
   if (!d?.act) return null;
   const open = ['look', 'discuss'].includes(d.act) || (['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal]);
-  return { from: it.status, status: RESULT[d.act], choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined, seen: it.comments?.length ?? 0 };
+  return { from: it.status, status: RESULT[d.act], choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined, seen: (it.comments ?? []).filter(c => !c.mine).length };
 }
 
 let tab = DATA.items.some(i => inTab(i, 'undecided')) ? 'undecided' : 'test';

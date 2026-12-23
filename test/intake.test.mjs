@@ -324,7 +324,7 @@ test('a request can be discussed in public without giving away the private issue
   assert.deepEqual(p.page().items[6].comments.map(c => c.by), ['mitarbeiter', 'fremd (öffentlich)']);
 
   p.run(['apply', '-'], paste({ '#7': { from: 'discuss', status: 'now', choice: item(7).options[0], note: 'Geheim' } }));
-  assert.match(p.db().public[0].comments.at(-1).body, /^\*\*Entscheidung: wird umgesetzt\*\*\n\nName über zwei Zeilen, Uhrzeit darunter$/);
+  assert.match(p.db().public[0].comments.at(-1).body, /^\*\*Entscheidung: wird umgesetzt\*\*\n\nName über zwei Zeilen, Uhrzeit darunter\n\nDanke fürs Mitdenken, @fremd!$/);
   assert.equal(p.db().public[0].state, 'OPEN');
   p.run(['apply', '-'], paste({ '#7': { from: 'now', status: 'rejected', note: 'Geheim' } }));
   assert.equal(p.db().public[0].stateReason, 'NOT_PLANNED');
@@ -445,4 +445,36 @@ test('a comment after the decision brings the request back', t => {
   assert.match(r.stdout, /since the decision \(1\)/);
   assert.deepEqual(isNew(7), []);
   assert.equal(p.item(7).status, 'later');
+});
+
+test('commenters get one reply after the decision', t => {
+  const p = project(t);
+  const say = (login, body, day, mine) => p.change(d => (d.issues.find(i => i.number === 9).comments ??= []).push({ author: { login }, viewerDidAuthor: !!mine, createdAt: `2026-12-${day}T09:00:00Z`, body }));
+  const reply = (text, more) => p.run(['update', '-'], [{ id: '#9', reply: text, ...more }]);
+  const decide = (from, status, day, seen) => { p.change(d => { d.now = `2026-12-${day}T09:00:00Z`; }); return p.run(['apply', '-'], paste({ '#9': { from, status, seen } })); };
+  const answers = r => r.stdout.match(/## Answer the commenters[\s\S]*?(?=\n## Refine)/)[0];
+  say('anna', 'Lieber so.', 20); say('ben-x', 'Ich auch.', 20); say('anna', 'Bitte!', 20);
+  assert.match(reply('@anna @ben-x Danke!').stderr, /nobody waits/); // the user has not decided yet
+
+  assert.match(answers(decide('new', 'later', 21, 3)), /commenters \(1\)[\s\S]*Mention: @anna @ben-x · Status: later\n### #9/);
+  say('carl', 'Moment!', 22);
+  assert.match(answers(p.run(['brief'])), /commenters \(0\)/); // first the user decides about the new comment
+  p.change(d => { d.issues.find(i => i.number === 9).comments.pop(); });
+  const before = p.issue(9);
+  for (const [text, more, error] of [['', {}, /must be text/], ['@anna @ben Danke!', {}, /must mention @ben-x/], ['@anna @ben-x a@example.org', {}, /e-mail/], ['@anna @ben-x Danke!', { title: 'X' }, /stands alone/]]) assert.match(reply(text, more).stderr, error);
+  assert.deepEqual(p.issue(9), before);
+  p.change(d => { d.now = '2026-12-22T09:00:00Z'; });
+  assert.match(reply('@anna @ben-x Danke euch!').stdout, /answered #9/);
+  assert.equal(p.issue(9).comments.at(-1).body, '@anna @ben-x Danke euch!');
+  assert.equal(p.issue(9).body, before.body);
+  assert.match(reply('@anna @ben-x Danke!').stderr, /nobody waits/);
+  assert.doesNotMatch(p.run(['build']).stdout, /NEW COMMENT #9/); // the reply is no news for its author
+
+  // The reply does not make a page stale that was built before it. The next comment starts over.
+  assert.match(answers(decide('later', 'next', 23, 3)), /commenters \(0\)/);
+  say('anna', 'Noch etwas.', 24);
+  assert.match(decide('next', 'now', 25, 3).stderr, /SKIPPED #9/);
+  assert.match(answers(decide('next', 'now', 25, 4)), /Mention: @anna · /);
+  say('bot', 'Danke dir, Anna!', 26, true); // answered by hand
+  assert.match(answers(p.run(['brief'])), /commenters \(0\)/);
 });

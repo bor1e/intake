@@ -52,7 +52,7 @@ Read the source the user names: pasted text, screenshots, or the TestFlight feed
   - Only information or agreement: change nothing. The user sees it on the page.
   - A new proposal, or facts that change the question: update `desc`, `question`, `options`, `proposal` and `picture` with `intake update`, and name the commenter in `desc`. If work is already under way or a pull request exists, say how it relates to the comment.
   - A problem reported on a closed issue: treat it as new feedback, as described above for a match that is closed.
-  Tell the user in one line per issue what is new. Do not answer the commenter yourself.
+  Tell the user in one line per issue what is new. Do not answer the commenter before the user has decided; then see step 5.
 - One topic has one issue. If the same topic also has issues in the app repositories, comments there are not seen: carry them over, and suggest to the user to close those with a link to the issue in `repo`. Close them only after the user agrees.
 - A rule and the single bug it comes from are one issue, of type `rule`: put the report, the screenshot and the cause into it. Create the bug separately only if it needs a decision of its own.
 - One request per issue. Split feedback that contains two; both keep the same `source`, each gets the screenshot it is about, and each names the other (`Gehört zu #25`).
@@ -144,6 +144,22 @@ Never decide for the user and never fill in `choice`.
 ## 5. Implement
 
 The user pastes the copied decisions into the chat. Save them to a file and run `intake apply <file>`. It updates the issues, adds a comment to each and prints a brief. `intake brief` prints it again at any time.
+
+**Answer the commenters** first. The brief lists every issue where somebody commented and the user has decided since. Write one reply per issue and post it with `intake update`; `reply` stands alone, without other changes:
+
+```json
+[{ "id": "#7", "reply": "@anna Danke dir, der Hinweis auf die langen Namen war Gold wert! Wir nehmen die zweizeilige Variante und setzen sie jetzt um. Dann passt endlich auch Maximilian-Alexander ins Widget, ohne den Bauch einzuziehen." }]
+```
+
+- Mention everybody the brief names with `@`. Write in the language of their comment, in 2–4 short sentences.
+- Sound warm, calm and positive. Thank them for the specific thing they contributed, then say what was decided and what happens next.
+- Add a small joke if one fits, about the software, the situation or ourselves. Never joke about the person, prayer, halacha, holy names or a serious problem, and not when their proposal was declined. No joke is better than a forced one.
+- Stay honest: say a no clearly and kindly. Give only reasons that the decision or the note holds, and promise no date.
+- It appears under the user's name: show the user each reply you posted.
+
+In a public discussion `apply` thanks and mentions the people by itself. Post nothing else there.
+
+Then work through the rest of the brief:
 
 1. Do the items under **Refine** (step 2) and rebuild the page.
 2. Read the general rules, then implement the items under **Implement now**, in the repositories named there. For a bug, write the failing test first. Follow the decision and the note, not your own earlier proposal. If an item says `STILL OPEN`, ask first.
