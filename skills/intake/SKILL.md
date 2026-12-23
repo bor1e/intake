@@ -22,7 +22,7 @@ Finish a request before it becomes an issue, so that others never see half of on
 
 ## 1. Collect
 
-Read the source the user names: pasted text, screenshots, or the TestFlight feedback. Issues that people open in the `repo` are on the page already. Issues in the other repositories: suggest `gh issue transfer <number> <repo>` to the user, and do it only after they agree. Write new requests as a JSON array in a file. Sort out what is known already (`intake brief` and the issue list), then go on with step 2 before you run `intake add <file|->`. It creates the issues and skips machine sources it already knows.
+Read the source the user names: pasted text, screenshots, the TestFlight feedback, or the feedback chat (`intake inbox`). Issues that people open in the `repo` are on the page already. Issues in the other repositories: suggest `gh issue transfer <number> <repo>` to the user, and do it only after they agree. Write new requests as a JSON array in a file. Sort out what is known already (`intake brief` and the issue list), then go on with step 2 before you run `intake add <file|->`. It creates the issues and skips machine sources it already knows.
 
 ```json
 [{
@@ -57,6 +57,11 @@ Read the source the user names: pasted text, screenshots, or the TestFlight feed
   Tell the user in one line per issue what is new. Do not answer the commenter before the user has decided; then see step 5.
 - One topic has one issue. If the same topic also has issues in the app repositories, comments on those issues are not seen: carry them over, and suggest to the user to close those with a link to the issue in `repo`. Close them only after the user agrees.
 - A rule and the single bug it comes from are one issue, of type `rule`: put the report, the screenshot and the cause into it. Create the bug separately only if it needs a decision of its own.
+- **Reports from the feedback chat** (`intake inbox`): an AI has talked to the user, but it knows neither the code nor the issues. Its reading is a hint. Trust the user's own words and the pictures more, and look at each picture yourself, Hebrew above all.
+  - `source` is `lobby:<id>`. If the report belongs to an existing issue, add it there to `desc`: `Gemeldet von: Miriam L. · Lobby, 23.12.2026 (lobby:<id>)`. This also tells the reporter the status, so never leave the id out.
+  - Quote the user's words, not those of the AI. Take the platform from the place sent along; if it is missing, find it out from the picture or the code.
+  - The pictures are in `svg/` as `lobby-….jpg`. Place them into the SVG like any screenshot. `PRIVATE` and `HALACHA` are warnings: crop first, and never recommend an answer.
+  - Spam or an empty report: tell the user, and after they agree add `lobby:<id>` to `known` in `intake.json`.
 - One request per issue. Split feedback that contains two; both keep the same `source`, each gets the screenshot it is about, and each names the other (`Gehört zu #25`).
 - `type` is `bug`, `request` or `text` (wording, niqqud, transliteration). `rule` is for step 3.
 - `platforms` are `web`, `core`, `ios`, `android`, as listed under `repos` in `intake.json`. Name the place where the change is made: a wrong prayer text is `core`, because the apps take it from there.

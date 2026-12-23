@@ -347,11 +347,11 @@ test('the online copy holds the page and gives the decisions back', async t => {
     for await (const c of req) body += c;
     if (req.headers.authorization !== 'Bearer owner') return res.writeHead(403).end('{}');
     if (req.url === `${root}:commit`) {
-      for (const w of JSON.parse(body).writes) w.delete ? docs.delete(w.delete) : docs.set(w.update.name, { ...w.update, updateTime: String(++clock) });
+      for (const w of JSON.parse(body).writes) w.delete ? docs.delete(w.delete) : docs.set(w.update.name, { ...w.update, fields: { ...(w.updateMask && docs.get(w.update.name).fields), ...w.update.fields }, updateTime: String(++clock) });
       return res.end('{}');
     }
     const prefix = `${req.url.split('?')[0].slice(4)}/`;
-    res.end(JSON.stringify({ documents: [...docs.values()].filter(d => d.name.startsWith(prefix)) }));
+    res.end(JSON.stringify({ documents: [...docs.values()].filter(d => d.name.startsWith(prefix) && !d.name.slice(prefix.length).includes('/')) }));
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
@@ -381,6 +381,26 @@ test('the online copy holds the page and gives the decisions back', async t => {
   assert.equal(p.item(7).note, 'Vom Handy');
   assert.deepEqual([...docs.keys()].filter(k => k.includes('drafts')), [name('intake_drafts/6')]);
   assert.match(page(), /Vom Handy/);
+
+  // Reports from the feedback chat: fetched once, and their status goes back to the reporter.
+  const value = v => Array.isArray(v) ? { arrayValue: { values: v.map(value) } } : typeof v === 'object' ? { mapValue: { fields: fields(v) } } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : { stringValue: v };
+  const fields = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, value(v)]));
+  const id = n => `0000000${n}-1111-4111-8111-111111111111`;
+  const report = (n, more) => docs.set(name(`feedback/${id(n)}`), { name: name(`feedback/${id(n)}`), fields: fields({ name: 'Miriam L.', context: 'Siddur 1.0 · Mincha', createdAt: '2026-12-23T09:00:00Z', done: true, pictures: 0, messages: [{ by: 'user', text: `Wort ${n}`, pictures: 0 }], reports: [], ...more }) });
+  report(1, { pictures: 1, reports: [{ type: 'text', title: 'Zeile fehlt', place: 'Mincha', seen: 's', expected: '', guess: '', pictures: [1], halachic: true, private: false }] });
+  docs.set(name(`feedback/${id(1)}/pictures/1`), { name: name(`feedback/${id(1)}/pictures/1`), fields: { data: { bytesValue: 'SlBH' } } });
+  report(2);
+  report(3, { done: false, createdAt: new Date().toISOString() }); // still talking
+  const first = await run('inbox');
+  assert.equal(first.status, 0, first.out);
+  assert.match(first.out, /# Inbox: 2 new[\s\S]*## lobby:00000001[\s\S]*Miriam L\.[\s\S]*> Wort 1[\s\S]*HALACHA[\s\S]*> Title: Zeile fehlt[\s\S]*No reading by the AI/);
+  assert.equal(fs.readFileSync(path.join(p.dir, 'svg/lobby-00000001-1.jpg'), 'utf8'), 'JPG');
+  p.change(d => { d.issues.find(i => i.number === 7).body = `Gemeldet von: Miriam L. (lobby:${id(1)})\n\n${d.issues.find(i => i.number === 7).body}`; });
+  assert.match((await run('publish')).out, /Told the reporters: 1 new status/);
+  assert.deepEqual([1, 2].map(n => docs.get(name(`feedback/${id(n)}`)).fields.status?.stringValue), ['planned', undefined]);
+  assert.match(docs.get(name(`feedback/${id(1)}`)).fields.name.stringValue, /Miriam/); // the rest stays
+  assert.match((await run('publish')).out, /reporters: 0/);
+  assert.match((await run('inbox')).out, /Inbox: 1 new[\s\S]*lobby:00000002/);
 });
 
 test('the online copy needs a project', t => {

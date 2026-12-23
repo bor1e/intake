@@ -67,6 +67,7 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
 | `npx github:bor1e/intake publish [dir]` | Build, then upload the page to your private online copy |
 | `npx github:bor1e/intake apply online [dir]` | Apply the decisions you made on the online copy, then publish again |
+| `npx github:bor1e/intake inbox [dir]` | Print new reports from the feedback chat and save their pictures |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
 These commands run the latest `main`. To stay on one version, name its tag: `npx github:bor1e/intake#v3.5.0 build`. `v1.0.0` is the last version that keeps the requests in `intake.json`.
@@ -93,6 +94,10 @@ Click **Eilig** on a request, alone or together with **Jetzt**, or tell the agen
 - **Eilig** and **Jetzt**: decided; the agent does it before everything else.
 
 Urgent requests stand first on the page and in the brief. The mark goes when the request is done, declined or put off.
+
+## Reports from the feedback chat
+
+Users of the apps report through a chat on the lobby, where an AI asks up to three questions. `intake inbox` prints the reports that no issue holds yet, with the pictures. The agent analyses each one like any other source: duplicates, code, options, picture. The issue names the report as `lobby:<id>`, in its source or text, and `intake publish` then shows its status to the person who reported it. To drop a report without an issue, add `lobby:<id>` to `known` in `intake.json`. It uses the project named as `online`.
 
 ## When somebody comments later
 
