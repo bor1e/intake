@@ -95,11 +95,26 @@ For each new request, first read the general rules (`FS-00.x`), then the code. T
   - After the decision you can add to its lines, never weaken them. If it turns out to be wrong, tell the user; they can send the request back with **Überarbeiten**. If the user decided on a request without one, add it and show it to them before you implement.
 - Add `question` and 2–4 `options` when there is more than one sensible way to do it. An option is a complete, selectable answer. If the fix is obvious, ask nothing.
 - Add `proposal` (0-based index) with a one-sentence `reason` when you can recommend one. If the answer is a fact only somebody else knows, leave `proposal` out and say in `desc` who knows it. Halachic questions go to a rabbi: never recommend an answer yourself.
-- If the change is visible, draw an SVG **before** the decision: current state on the left, proposed state on the right, the difference marked. Use [this example](https://raw.githubusercontent.com/bor1e/intake/main/example/svg/7.svg) as a pattern. With a screenshot, save it as a JPG in `svg/` too and place it with `<image href="widget-namen.jpg" …/>`; it is embedded for you. Scale it down first, about 500 px wide is enough.
+- If the change is visible, make an SVG **before** the decision that shows today and the proposal; see "The picture" below.
 - Save the SVG in `docs/intake/svg/` under a name of its own and give that name as `picture`. `add` and `update` upload it as a PNG into the issue and rename the file to `<number>.svg`.
 - A screenshot the user sends belongs into the issue: always pass it as `picture`, never only save it in the folder. `build` prints a `CHECK` line for each picture that is missing on GitHub; fix it at once.
 - Look at every screenshot before that, also at the background. Crop or cover names, addresses and notifications: what is uploaded is hard to remove.
 - If the issue has a `note`, the user sent it back. Do what the note asks, then set `note` to `null`.
+
+### The picture
+
+It must show within five seconds what changes, without the issue text. Copy one of the two patterns and replace its content: [side by side](https://raw.githubusercontent.com/bor1e/intake/main/example/svg/7.svg) for narrow things (phone, widget), [stacked](https://raw.githubusercontent.com/bor1e/intake/main/example/svg/4-post.svg) for wide ones (lines of text, bars, tablet).
+
+- **Real screenshot first.** Take the reporter's, otherwise take one of the running app. Draw today's state only if you can get neither.
+- **The proposal is a montage of the same screenshot**: show it again, cover only the part that changes, and draw or move that part. Everything else stays as it is, so that only the change differs. Move prayer text as a piece of the screenshot instead of typing it again.
+- **Crop to what matters**, large enough to read, with the same crop in both panels. The `viewBox` in the pattern does the cropping.
+- **A band above each panel**: amber `Heute: …`, green `Vorschlag: …`; after the fix `Vorher: …` and `Nachher: …`. The title names the difference (`Vorschlag: Name über zwei Zeilen`), the small text gives at most three short facts. Give a number where there is one: `12 Treffer`, `1 Zeile mehr Text`.
+- **Frame the same element in both panels**, in the colour of the band, and nothing else. If several places matter, number the frames and explain each beside the picture. For a movement, show 2–4 moments in a row, each with its time. If the proposal costs something, mark that too.
+- **The last line says what is real**: `Screenshot`, `Montage` or `Zeichnung` for each panel, with device and version. Never let a montage pass for a screenshot.
+- Write German, without code and file names, no text smaller than 13 at a width of 760.
+- Hebrew with `direction="rtl"` needs `text-anchor="start"` to end at the right edge; with `end` it runs out of the picture.
+- Save each screenshot as a JPG in `svg/` too, under 150 kB: about 700 px wide side by side, 1200 px stacked. `<image href="widget-namen.jpg" …/>` is embedded for you.
+- Then look at the result: `rsvg-convert -w 1400 widget-namen.svg -o /tmp/widget-namen.png`. Nothing may be cut off, overlap or leave its panel.
 
 ## 3. See the big picture
 
@@ -157,7 +172,7 @@ Never decide for the user and never fill in `choice`.
 **Zur Diskussion** means: ask in the public repository named as `discuss` in `intake.json`. The issue here stays private, so write a new text for strangers:
 
 1. Write `title` and `desc` in plain German: what it is about, how it is today, what the proposal changes. Leave out the reporter, their words, source, device, internal numbers (`#12`, `HUB-`, `FS-`) and code. Question and options are added for you, so they must be understandable alone.
-2. Give a `picture` only if it is free of private content. Take a drawing, never a screenshot from a user; if the picture of the issue contains one, draw another and save it as `<number>-public.svg`. Check that the drawing is correct: prayer text, order, spelling.
+2. Give a `picture` only if it is free of private content. Use a screenshot you took yourself with sample data, or a drawing, never a screenshot from a user; if the picture of the issue contains one, make another and save it as `<number>-public.svg`. Check that the picture is correct: prayer text, order, spelling.
 3. Show the user the text and the picture. **Publish only after they agree**: what is public can be copied at once.
 4. Run `intake update` with `[{ "id": "#7", "public": { "title": "…", "desc": "…", "picture": "7-public.svg" } }]`. If `discuss` is missing, ask the user; never create a public repository or change the visibility of one yourself.
 
@@ -200,7 +215,7 @@ In a public discussion `apply` thanks and mentions the people by itself. Post no
 Do the **Fast lane** before these replies if it holds anything. Then work through the rest of the brief:
 
 1. Do the items under **Refine** (step 2) and rebuild the page.
-2. Read the general rules, then implement the items under **Implement now**, in the repositories named there. Repeat the `Abnahme` first and see it fail, then write it as a test that fails, for a new function too. Test what the user sees in the running app; a unit test of a helper is no replacement. Follow the decision and the note, not your own earlier proposal. If an item says `STILL OPEN`, ask first.
+2. Read the general rules, then implement the items under **Implement now**, in the repositories named there. Repeat the `Abnahme` first and see it fail; if that is visible, take the `Vorher` screenshot now. Then write it as a test that fails, for a new function too. Test what the user sees in the running app; a unit test of a helper is no replacement. Follow the decision and the note, not your own earlier proposal. If an item says `STILL OPEN`, ask first.
 3. If the expected behaviour is new or was unclear, change its scenario in the feature set in the same piece of work. A plain typo needs none.
 4. Write `Refs owner/repo#7` in the commit and the pull request. Never `Closes` or `Fixes`: only the user closes an issue, with **Passt**.
 5. Prove the fix, then write `result` in German, in this form:
@@ -226,7 +241,7 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
    - `Tests`: only tests you ran, best with the CI run. If a test that existed before fails, find out whether the test or the app is wrong; loosen, skip or delete it only if the user agrees. A test that passes only sometimes is a bug: do not just run it again.
    - `Prüfen`: 1–3 checks a person can do in a minute, each with what they should see.
    - Each of these is one line, `Prüfen` apart. Leave out `Regeln` if none applies.
-6. If the change is visible, take a screenshot of the fixed app and place it in `svg/<number>-post.svg`: before on the left, the screenshot on the right (embedded as in step 2). It shows the state named under `Erwartet`. Never draw the result; the build rejects a post picture without an image.
+6. If the change is visible, make `svg/<number>-post.svg` as described under "The picture", from two real screenshots with the same device, screen and crop: `Vorher` from the version where the `Abnahme` failed, `Nachher` from the fixed app. `Nachher` shows the state named under `Erwartet`. A new function needs only `Nachher`. Never draw or edit the result, only frame it; the build rejects a post picture without an image.
    - **Zweiter Blick**: give the `Abnahme` and the screenshot to a fresh agent, without your code or your opinion, and ask whether the picture shows what is expected and what else looks wrong. One round: fix what is right about its answer, and write the rest into this line. If you cannot start another agent, compare them yourself and say so there.
    - Only if nothing is visible, leave the picture out and write `Kein Bild: <reason>` instead of `Zweiter Blick`.
 7. Hand it in with `intake update`; it refuses a `result` that lacks a line, and posts the result and the picture as a comment. Then build the page and give it to the user.
