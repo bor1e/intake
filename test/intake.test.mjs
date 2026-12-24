@@ -677,6 +677,39 @@ test('nothing becomes testable without a proof', t => {
   assert.equal(p.item(7).status, 'testable');
 });
 
+test('a fix needs a passed walk through the app, one for all fixes', t => {
+  const p = project(t, { settings: { ...config(), check: { ios: 'app/walk.sh' } } });
+  const app = path.join(p.dir, 'app');
+  const git = (...args) => spawnSync('git', ['-C', app, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).stdout.trim();
+  const commit = script => { fs.writeFileSync(path.join(app, 'walk.sh'), `#!/bin/sh\n${script}\n`, { mode: 0o755 }); git('add', '.'); git('commit', '-qm', 'x'); return git('rev-parse', 'HEAD').slice(0, 7); };
+  fs.mkdirSync(app);
+  git('init', '-q');
+  const fix = commit('echo walking; exit 1');
+  p.change(d => { d.releases['beispiel/siddur-ios']['v1.3.0'] = [fix]; });
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] } }));
+  assert.match(p.run(['brief']).stdout, /before the release: `intake check`/);
+  const hand = () => p.run(['update', '-'], [{ id: '#7', status: 'testable', result: proof({ 'Geht': `iOS ${fix} auf iPad (Simulator)` }) }]);
+
+  assert.match(hand().stderr, /#7: ios \w+ was not part of a passed walk/);
+  const red = p.run(['check']);
+  assert.match(red.stdout, /walking/);
+  assert.match(red.stderr, /not passed: ios/);
+  assert.match(hand().stderr, /was not part of a passed walk/);
+
+  commit('echo walking'); // a later commit holds the fix as well
+  fs.appendFileSync(path.join(app, 'walk.sh'), '# not committed\n');
+  assert.match(p.run(['check']).stderr, /ios: commit the changes/);
+  git('checkout', '-q', '.');
+  assert.match(p.run(['check']).stdout, /walking\nPassed/);
+  assert.doesNotMatch(p.run(['check']).stdout, /walking/); // nothing changed, nothing to repeat
+  assert.equal(hand().status, 0, hand().stderr);
+});
+
+test('check needs a script for a known platform', t => {
+  assert.match(project(t).run(['check']).stderr, /"check" in intake\.json must name the script/);
+  assert.match(project(t, { settings: { ...config(), check: { tv: 'x.sh' } } }).run(['build']).stderr, /"check" must map platforms/);
+});
+
 test('a verified fix waits for its release and is not built twice', t => {
   const p = project(t);
   p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] }, '#6': { from: 'new', status: 'now' } }));

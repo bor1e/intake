@@ -273,7 +273,8 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
    - If the user chose another way, tell them before you build your own. Close the pull request of somebody else only after they agree.
 3. If the expected behaviour is new or was unclear, change its scenario in the feature set in the same piece of work. A plain typo needs none.
 4. Write `Refs owner/repo#7` in the commit and the pull request. Never `Closes` or `Fixes`: only the user closes an issue, with **Passt**.
-5. Prove the fix, then write `result` in German, in this form. Nothing else belongs into it:
+5. **When all items under Implement now are in, run `intake check`, once for all of them** and before the release, so that a bug does not cost a second one. It walks through the apps on this computer and saves a picture of every step. Look at each picture. If something fails, fix it, commit and run it again; it repeats only the app that changed. Do not run it after every single item, and do not move it into CI or a commit hook.
+6. Prove the fix, then write `result` in German, in this form. Nothing else belongs into it:
 
    ```text
    So testest du:
@@ -295,12 +296,12 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
    - `Vorher`: the `Abnahme` fails on the reported version or commit, with what you saw. For a new function: how you saw its test fail once, for example without the new code.
    - `Geht`: for **each** platform the commit, pushed, and after `auf` the device on which you did all steps of the `Abnahme` in the running app. An iPhone proves nothing for Android. If you could not run it, the request is not finished: find a way or tell the user, and leave it under **Jetzt**. `core` is proven in an app that carries it.
    - `Nicht geprüft` is for what goes beyond the `Abnahme`; leave it out if there is nothing.
-   - The tests have to be green on `main`; that needs no line. If a test that existed before fails, find out whether the test or the app is wrong; loosen, skip or delete it only if the user agrees. A test that passes only sometimes is a bug: do not just run it again.
-6. If the change is visible, make `svg/<number>-post.svg` as described under "The picture", from two real screenshots with the same device, screen and crop: `Vorher` from the version where the `Abnahme` failed, `Nachher` from the fixed app. `Nachher` shows the state named under `Erwartet`. A new function needs only `Nachher`. Never draw or edit the result, only frame it; the build rejects a post picture without an image.
+   - The unit tests have to be green on `main`; that needs no line. If a test that existed before fails, find out whether the test or the app is wrong; loosen, skip or delete it only if the user agrees. A test that passes only sometimes is a bug: do not just run it again.
+7. If the change is visible, make `svg/<number>-post.svg` as described under "The picture", from two real screenshots with the same device, screen and crop: `Vorher` from the version where the `Abnahme` failed, `Nachher` from the fixed app. `Nachher` shows the state named under `Erwartet`. A new function needs only `Nachher`. Never draw or edit the result, only frame it; the build rejects a post picture without an image.
    - If a pull request already holds a picture with the finished change, save that one as `svg/<number>-post.svg` and make none (step 2 says how to load it). Only if it is a pure drawing, or shows something else than what was built, take one real `Nachher` yourself.
    - Compare the screenshots with `Erwartet` yourself, and look for what else is wrong.
    - **Second look, only if the layout changed** (columns, rotation, scrolling, sizes): give the `Abnahme` and the screenshots of all steps to a fresh agent, without your code or your opinion, and ask what does not fit. Fix what is right about its answer; what stays open goes into `Nicht geprüft`. Texts and small fixes need none.
-7. Hand it in with `intake update`; it refuses a `result` that lacks a line or a platform, and posts the result and the picture as a comment. Then build the page and give it to the user.
+8. Hand it in with `intake update`; it refuses a `result` that lacks a line or a platform, or a commit that was not part of a passed `intake check`, and posts the result and the picture as a comment. Then build the page and give it to the user.
    - **Not released yet:** only the `result`, without `Testen in` and without a `status`. The request stays under **Jetzt**, marked **Wartet auf Release**, and the brief lists it apart, so that nobody builds it twice.
    - **Released:** the same `result` with `Testen in`, and `"status": "testable"`. `update` asks GitHub whether that version contains the commit. Wait until the build can be installed. A `core` change reaches the user inside the apps: name the app versions that carry it as well.
    - Never ask the user for **Passt** before that. After **Nachbessern**, prove it again: the `Abnahme` missed what the user saw, so add that to its lines first. Take a new screenshot.

@@ -69,6 +69,7 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
 | `npx github:bor1e/intake publish [dir]` | Build, then upload the page to your private online copy |
 | `npx github:bor1e/intake apply online [dir]` | Apply the decisions you made on the online copy, then publish again |
+| `npx github:bor1e/intake check [dir]` | Walk through the running apps in simulator and emulator, once for all fixes |
 | `npx github:bor1e/intake inbox [dir]` | Print new reports from the feedback chat and save their pictures |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
@@ -154,7 +155,13 @@ The check is agreed on before the work. Every request ends with an **Abnahme**: 
 
 `intake update` refuses a fix whose `result` lacks one of these: steps you can tap through (**So testest du**), what failed before and on which version (**Vorher**), and for every platform the commit and the device on which it works now (**Geht**). If the layout changed, a fresh agent looks at the screenshots as well. A proven fix that is in no release yet stays under **Geplant**, marked **Wartet auf Release**. It becomes `testable` only if the named version contains the commit; GitHub answers that, not the agent.
 
-This shows that a proof was given, not that it is true. Tests that block the release in the repositories of the apps have to do that.
+Part of the proof is checked and not only claimed. Name a script for each app in `intake.json`, seen from its folder:
+
+```json
+"check": { "ios": "../../../siddur-ios/scripts/walk.sh", "android": "../../../siddur-android/scripts/walk.sh" }
+```
+
+`intake check` runs them on this computer, once when all fixes are in: open the app, walk through it, save a picture of every step. After that, `update` accepts only fixes whose commit was part of a passed run. It remembers that in `checked.json`; keep this file out of Git. CI stays cheap that way: it builds and runs the unit tests, without simulators for the walk.
 
 The page shows the result under **Zu testen**, together with a picture of the fixed app (`svg/7-post.svg`, always from a real screenshot). You click **Passt** or **Nachbessern**. Nachbessern removes the old result, so the next attempt has to be checked again.
 

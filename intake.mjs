@@ -10,6 +10,7 @@ const USAGE = `intake — organise GitHub issues: collect, decide if/when/how, h
 
   intake add    <requests.json|-> [dir]   create one issue per request, with its picture (skips known sources)
   intake update <changes.json|-> [dir]    refine issues or mark them testable: [{ "id": "#12", … }]
+  intake check  [dir]                     walk through the running apps, once for all fixes ("check" in intake.json)
   intake build  [dir]                     load the issues and write <dir>/intake.html
   intake apply  <decisions.txt|-> [dir]   write copied decisions to the issues, then print the brief
   intake publish [dir]                    build, then upload the page to the private online copy ("online" in intake.json)
@@ -144,6 +145,37 @@ function releaseErrors(repos, it) {
   });
 }
 
+// One walk through the running apps for all fixes together, on this computer. What passed is kept in checked.json:
+// "update" takes a fix only if its commit was part of it.
+const walks = (dir, scripts = {}) => Object.entries(scripts).map(([platform, script]) => ({ platform, file: path.resolve(dir, script), cwd: path.dirname(path.resolve(dir, script)) }));
+const passedWalks = dir => fs.existsSync(path.join(dir, 'checked.json')) ? parse(fs.readFileSync(path.join(dir, 'checked.json'), 'utf8'), 'checked.json') : {};
+
+function check(dir) {
+  const todo = walks(dir, settings(dir).check);
+  if (!todo.length) fail('"check" in intake.json must name the script that walks through the app, for each platform');
+  const failed = todo.filter(({ platform, file, cwd }) => {
+    const git = (...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
+    if (git('status', '--porcelain', '--untracked-files=no')) return console.error(`${platform}: commit the changes in ${cwd} first, so that it is clear what was checked`), true;
+    const commit = git('rev-parse', 'HEAD');
+    const { [platform]: before, ...others } = passedWalks(dir);
+    if (before === commit) return console.log(`${platform}: ${commit.slice(0, 7)} has passed already`), false;
+    console.log(`${platform}: ${file}`);
+    const ok = spawnSync(file, { cwd, stdio: 'inherit' }).status === 0;
+    fs.writeFileSync(path.join(dir, 'checked.json'), JSON.stringify(ok ? { ...others, [platform]: commit } : others, null, 2) + '\n');
+    return !ok;
+  });
+  if (failed.length) fail(`not passed: ${failed.map(f => f.platform).join(', ')}`);
+  console.log('Passed. Now look at the picture of every step.');
+}
+
+function walkErrors(dir, scripts, it) {
+  return walks(dir, scripts).filter(({ platform }) => it.platforms.includes(platform)).flatMap(({ platform, cwd }) => {
+    const commit = named(it, 'Geht', platform, COMMIT), passed = passedWalks(dir)[platform];
+    if (!commit) return []; // reported above
+    return passed && spawnSync('git', ['-C', cwd, 'merge-base', '--is-ancestor', commit, passed]).status === 0 ? [] : [`${it.id}: ${platform} ${commit} was not part of a passed walk through the app: run "intake check", once for all fixes`];
+  });
+}
+
 function gh(args, input) {
   try {
     return execFileSync('gh', args, { input, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -242,6 +274,7 @@ function settings(dir) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(config.repo)) fail('"repo" must name the repository that holds the issues (owner/name)');
   if (!config.repos || !Object.keys(config.repos).length) fail('"repos" must map each platform to its repository');
   if (config.discuss !== undefined && (!/^[\w.-]+\/[\w.-]+$/.test(config.discuss) || [config.repo, ...Object.values(config.repos)].includes(config.discuss))) fail('"discuss" must name a separate public repository without code (owner/name)');
+  if (config.check !== undefined && !Object.entries(config.check).every(([p, script]) => Object.hasOwn(config.repos, p) && isText(script))) fail('"check" must map platforms from "repos" to a script, seen from the folder of intake.json');
   if (config.online !== undefined && !/^[a-z][a-z0-9-]+$/.test(config.online)) fail('"online" must be the ID of a Firebase project');
   return config;
 }
@@ -486,7 +519,7 @@ function update(dir, input) {
     const handsIn = change.status === 'testable' || (!!change.result && ['now', 'testable'].includes(it.status));
     const post = (handsIn || (change.result && isPrepared(it))) && fs.existsSync(postPath(dir, id)) && postPath(dir, id);
     if (post) errs.push(...svgErrors(post));
-    if (handsIn && it.result) errs.push(...proofErrors(it), ...(it.status === 'testable' ? releaseErrors(data.repos, it) : []));
+    if (handsIn && it.result) errs.push(...proofErrors(it), ...walkErrors(dir, data.check, it), ...(it.status === 'testable' ? releaseErrors(data.repos, it) : []));
     // The agent may make its own exam harder, not easier. A new comment brings the request back to the user, who decides again.
     if (!['new', 'look', 'discuss'].includes(old.status) && !newComments(old).length && hasAcceptance(old) && !acceptance(old).split('\n').every(l => acceptance(it).includes(l))) errs.push(`${id}: the user approved this "Abnahme" with the decision: you can only add to its lines. If it is wrong, tell the user; they can send it back with "Überarbeiten"`);
     return { entry, it, picture, pub, post, variants, screenshots, newOptions: JSON.stringify(it.options) !== JSON.stringify(old.options), comment: it.result && (it.result !== old.result || it.status !== old.status || (post && !entry.postImage)) ? `**${isPrepared(it) ? 'Lösung vorbereitet, bitte entscheiden' : isVerified(it) ? 'Geprüft, wartet auf Release' : 'Umgesetzt, bitte prüfen'}**\n\n${it.result}` : urgency };
@@ -767,7 +800,7 @@ function apply(dir, input) {
   brief(dir, { ...data, items: data.entries.map(e => e.item) });
 }
 
-function brief(dir, { project, repos, items, entries, discuss } = load(dir)) {
+function brief(dir, { project, repos, items, entries, discuss, check: scripts } = load(dir)) {
   const by = status => items.filter(i => i.status === status && !(isUrgent(i) && ['new', 'now'].includes(status)));
   const urgent = items.filter(isUrgent), prepare = urgent.filter(i => i.status === 'new' && !i.result), finish = urgent.filter(i => i.status === 'now');
   const quote = s => s.replace(/^/gm, '> ');
@@ -815,6 +848,7 @@ function brief(dir, { project, repos, items, entries, discuss } = load(dir)) {
     `## In discussion, do not start (${talking.length})`, '',
     ...talking.map(i => `- ${i.id} ${i.title} · ${i.discussion}${newComments(i).length ? ` · new comments: ${newComments(i).length}` : ''}`), '',
     `## Implement now (${now.length})`, '',
+    ...(now.length && scripts ? ['When all of them are in, and before the release: `intake check`, once for all (SKILL.md, step 5).', ''] : []),
     ...now.flatMap(full),
     `## Verified, waits for a release (${waiting.length}): do not build it again; once released, make it testable (SKILL.md, step 5)`, '',
     ...waiting.map(i => `- ${i.id} ${i.title} · ${line(i.result, 'Geht')}`), '',
@@ -826,7 +860,7 @@ function brief(dir, { project, repos, items, entries, discuss } = load(dir)) {
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [cmd, ...args] = process.argv.slice(2);
   const takesInput = { add, update, apply }[cmd];
-  const run = takesInput ?? { build, brief, publish, inbox }[cmd];
+  const run = takesInput ?? { build, brief, publish, inbox, check }[cmd];
   if (!run || (takesInput && !args[0])) {
     console.log(USAGE);
     process.exit(cmd && !['-h', '--help'].includes(cmd) ? 1 : 0);
