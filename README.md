@@ -101,7 +101,7 @@ Urgent requests stand first on the page and in the brief. The mark goes when the
 
 ## Reports from the feedback chat
 
-Users of the apps report through a chat on the lobby, where an AI asks up to three questions. Buttons mark a report as bug, request or urgent, and for you also as v2, roadmap or closer look. Your own marks count like the click on the page; the login shows that it was you. Marks by others are only wishes. `intake inbox` prints the reports that no issue holds yet, with the pictures. The agent analyses each one like any other source: duplicates, code, options, picture. The issue names the report as `lobby:<id>`, in its source or text, and `intake publish` then shows its status to the person who reported it. To drop a report without an issue, add `lobby:<id>` to `known` in `intake.json`. It uses the project named as `online`.
+Users of the apps report through a chat on the lobby, where an AI thanks them and asks only if something is unclear, two questions at most. Buttons mark a report as bug, request or urgent, and for you also as v2, roadmap or closer look. Your own marks count like the click on the page; the login shows that it was you. Marks by others are only wishes. `intake inbox` prints the reports that no issue holds yet, with the pictures. The agent analyses each one like any other source: duplicates, code, options, picture. The issue names the report as `lobby:<id>`, in its source or text, and `intake publish` then shows its status to the person who reported it. To drop a report without an issue, add `lobby:<id>` to `known` in `intake.json`. It uses the project named as `online`.
 
 ## When somebody comments later
 
