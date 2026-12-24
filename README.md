@@ -49,8 +49,10 @@ Decide on the page, click **Entscheidungen kopieren**, and paste the result into
 | Status | Label `intake:look`, `intake:discuss`, `intake:now`, `intake:next`, `intake:later`, `intake:testable`; none means undecided. `intake:urgent` marks the fast lane |
 | Done, rejected | Closed as completed, closed as not planned |
 | Type and platforms | Labels `bug`, `enhancement`, `text`, `rule`, and `web`, `core`, `ios`, `android` |
-| Question, options, choice, note, result | One `intake` block at the end of the issue text |
-| Picture | Uploaded as PNG: before and proposal in the text, after the fix in a comment. The SVG stays in `docs/intake/svg/` on your computer, for the page |
+| Question, options, choice, note, result | One `intake` block at the end of the issue text. Question, options, recommendation and choice stand above it as normal text, too |
+| Roadmap | A line `Roadmap: v2` in the issue text |
+| Picture | Uploaded as PNG: before and proposal in the text, after the fix in a comment. The SVG stays in `docs/intake/svg/` on your computer, for the page. A picture that a pull request or the issue holds already is used instead of a new one. Animated pictures are refused, because a PNG shows only one moment, often an empty one: the agent makes a row of still ones |
+| Other screenshots | Uploaded as a comment. `build` names those that are still only on your computer |
 | History | One comment per decision |
 
 Issues that somebody opens directly on GitHub appear as undecided, and comments by people appear on the page and in the brief. Missing labels are created on the first write. If an issue cannot be read, `build` prints a `CHECK` line, shows its plain text and leaves it alone.
@@ -84,7 +86,9 @@ now ──▶ testable ──▶ done                    built, proven and relea
           └──▶ now, with a note              not good yet
 ```
 
-The status answers "if" and "when" together, so there is no separate priority, horizon or roadmap field. "How" is the chosen option plus your note.
+The status answers "if" and "when" together, so there is no separate priority or horizon. "How" is the chosen option plus your note. A request meant for a certain version, say v2, is `later` and carries the line `Roadmap: v2`, which the page shows and finds.
+
+You can also decide in the report itself: if you write "closer look" there, the agent builds versions to compare; if you write "v2" or "roadmap", it puts the request on the roadmap under **Später**. It tells you what it set. The same words from somebody else decide nothing; the agent only tells you about them.
 
 ## Fast lane for urgent requests
 
@@ -97,7 +101,7 @@ Urgent requests stand first on the page and in the brief. The mark goes when the
 
 ## Reports from the feedback chat
 
-Users of the apps report through a chat on the lobby, where an AI asks up to three questions. `intake inbox` prints the reports that no issue holds yet, with the pictures. The agent analyses each one like any other source: duplicates, code, options, picture. The issue names the report as `lobby:<id>`, in its source or text, and `intake publish` then shows its status to the person who reported it. To drop a report without an issue, add `lobby:<id>` to `known` in `intake.json`. It uses the project named as `online`.
+Users of the apps report through a chat on the lobby, where an AI asks up to three questions. Buttons mark a report as bug, request or urgent, and for you also as v2, roadmap or closer look. Your own marks count like the click on the page; the login shows that it was you. Marks by others are only wishes. `intake inbox` prints the reports that no issue holds yet, with the pictures. The agent analyses each one like any other source: duplicates, code, options, picture. The issue names the report as `lobby:<id>`, in its source or text, and `intake publish` then shows its status to the person who reported it. To drop a report without an issue, add `lobby:<id>` to `known` in `intake.json`. It uses the project named as `online`.
 
 ## When somebody comments later
 
@@ -105,11 +109,15 @@ A comment that is newer than your last decision brings the request back under **
 
 Once you have decided, `apply` lists the people who are waiting for an answer. The agent writes each of them one reply under your name, with an @mention: warm, calm and positive, with a small joke where it fits. If you answer on GitHub yourself, no second reply is written, and your own comments never count as new. In a public discussion, `apply` thanks and mentions everybody who took part.
 
-Comments and reviews on pull requests in any of the `repos` are shown the same way, marked `(PR siddur-ios#17)`, if the pull request names the request (`Refs owner/repo#7`) or the request names the pull request. For an open pull request that belongs to no request, `build` prints a `CHECK` line until you answer there. Issues in the app repositories are not read, so keep one issue per topic.
+Comments and reviews on pull requests in any of the `repos` are shown the same way, marked `(PR siddur-ios#17)`, if the pull request names the request (`Refs owner/repo#7`) or the request names the pull request. For an open pull request that belongs to no request, `build` prints a `CHECK` line until you answer there. If somebody has solved a request in a pull request before you decided, the agent names it in the request, and after **Jetzt** it continues that one instead of building the same again. Issues in the app repositories are not read, so keep one issue per topic.
 
 ## A closer look before deciding
 
 Some questions cannot be decided from a drawing. **Genauer ansehen** asks the agent to build two or three versions, each on its own branch, and to take a screenshot of each in the real app. The screenshots go into the issue as one comment and appear side by side on the page, one per option. You choose one and click **Jetzt**; only that version is finished, for all platforms.
+
+Today's state can be one of the versions. You can ask for another round at any time before you test, also for a request that is planned or being built; your earlier choice is then open again. Write into the note what to keep, for example "keep version 2, and one with smaller type": the old version then stands next to the new one. The page shows the latest round, the issue keeps the screenshots of all rounds.
+
+The branches are only for comparing. When you decide, `apply` prints a `CLEAN UP` line, and the agent deletes all but the chosen one, and that one after it is merged.
 
 ## Asking others in public
 
@@ -163,7 +171,7 @@ Intake replaces a much larger hub. These parts were hardly used, or something el
 | Left out | Instead |
 |---|---|
 | Votes, roles, helper view | One person decides |
-| Priority, horizon and roadmap | `now`, `next`, `later`, and one mark for urgent requests |
+| Priority and horizon | `now`, `next`, `later`, one mark for urgent requests, and a line for the version |
 | Event log per item | The comments of the issue |
 | Sign-off per platform | **Nachbessern** with a note that names the platform |
 | Other products, languages and ID schemes | One product, a German page |

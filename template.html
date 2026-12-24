@@ -37,6 +37,7 @@ summary small{grid-column:1}
 .urgent{background:var(--bad);color:var(--card);font-weight:700;border-radius:99px;padding:1px 8px}
 .acts .fast{color:var(--bad)}
 .acts .fast[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:var(--card)}
+.road{background:var(--soft);color:var(--ink);font-weight:600;border-radius:99px;padding:1px 8px}
 .new{color:var(--bad);font-weight:600}
 .tabs .count{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--bad);color:var(--card);font-size:12px;line-height:20px;font-weight:700;text-align:center}
 .comment.isnew{border-left-color:var(--bad)}
@@ -131,6 +132,9 @@ const hasNews = it => (it.comments ?? []).some(c => c.isNew);
 const inTab = (it, k) => TABS[k].includes(it.status) || (k === 'undecided' && it.status !== 'discuss' && hasNews(it));
 const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', ...['look', 'discuss'].filter(a => a !== it.status), 'refine'];
 
+// A line in the text: "Roadmap: v2". It says what a request is meant for, not whether it is decided.
+const roadmap = it => it.desc.match(/^Roadmap:[ \t]*(\S.*)$/m)?.[1] ?? '';
+
 // The fast lane is not a decision of its own: the agent prepares the fix, the user still decides.
 const isUrgent = it => it.urgent === true && ['new', 'now', 'testable'].includes(it.status);
 const KEEPS_URGENT = ['now', 'refine', 'rework', 'read'];
@@ -210,7 +214,7 @@ function card(it) {
   const pic = it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : '';
   return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
     <summary><b dir="auto">${esc(it.title)}</b>
-      <small>${isUrgent(it) ? `<span class="urgent">${t.urgent}</span> ` : ''}${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}${(it.status === 'discuss' ? unread(it) : hasNews(it)) ? ` · <span class="new">${t.newComment}</span>` : ''}</small>
+      <small>${isUrgent(it) ? `<span class="urgent">${t.urgent}</span> ` : ''}${roadmap(it) ? `<span class="road" dir="auto">Roadmap: ${esc(roadmap(it))}</span> ` : ''}${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}${(it.status === 'discuss' ? unread(it) : hasNews(it)) ? ` · <span class="new">${t.newComment}</span>` : ''}</small>
       <span class="badge${touched(it) ? ' set' : ''}">${touched(it) ? '→ ' + [d.act && t.act[d.act], (flagged(it) || d.urgent) && (d.urgent ? t.urgent : d.act && !KEEPS_URGENT.includes(d.act) ? '' : t.notUrgent)].filter(Boolean).join(' · ') : it.status === 'new' && it.note ? t.act.refine : it.verified ? t.waits : t.status[it.status]}</span></summary>
     <div class="body">
       ${it.result ? `<div class="result" dir="auto"><b>${it.verified ? t.verified : it.status === 'testable' ? t.result : ['new', 'now'].includes(it.status) ? t.prepared : t.resultDone}</b>${esc(it.result)}</div>` : ''}

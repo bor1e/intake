@@ -240,6 +240,11 @@ test('pictures go to GitHub with the issue and stay there', t => {
   for (const picture of ['fehlt.svg', '../neu.svg', '7.svg']) assert.equal(p.run(['add', '-'], [{ ...request, picture }]).status, 1);
   svg('mail.svg', '<text>miriam@example.org</text>');
   assert.match(p.run(['add', '-'], [{ ...request, picture: 'mail.svg' }]).stderr, /e-mail address/);
+  // The PNG holds one moment, often an empty one: a film has to become a row of still pictures first.
+  for (const film of ['<style>@keyframes f { to { opacity: 1 } } rect { opacity: 0; animation: f 3s }</style><rect width="9" height="9"/>', '<rect width="9" height="9"><animate attributeName="x" to="9" dur="1s"/></rect>']) {
+    svg('film.svg', film);
+    assert.match(p.run(['add', '-'], [{ ...request, picture: 'film.svg' }]).stderr, /film\.svg is animated/);
+  }
   assert.equal(p.db().writes, undefined);
 
   const r = p.run(['add', '-'], [{ ...request, picture: 'neu.svg' }]);
@@ -261,6 +266,8 @@ test('pictures go to GitHub with the issue and stay there', t => {
   svg('10-post.svg', '<text>drawn</text>');
   const done = [{ id: '#10', status: 'testable', result: proof({ 'Geändert': 'Fertig.', 'Kein Bild': undefined, 'Zweiter Blick': 'passt zur Abnahme' }) }];
   assert.match(p.run(['update', '-'], done).stderr, /real screenshot/);
+  svg('10-post.svg', '<style>@keyframes f { to { opacity: 1 } }</style><image href="data:image/png;base64,iVBORw0KGgo="/>');
+  assert.match(p.run(['update', '-'], done).stderr, /10-post\.svg is animated/);
   svg('10-post.svg', '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" width="5" height="5"/>');
   assert.equal(p.run(['update', '-'], done).status, 0);
   assert.match(p.issue(10).comments.at(-1).body, /Fertig\.[\s\S]*!\[Intake: nach der Umsetzung\]\(https:/);
@@ -396,18 +403,21 @@ test('the online copy holds the page and gives the decisions back', async t => {
   const report = (n, more) => docs.set(name(`feedback/${id(n)}`), { name: name(`feedback/${id(n)}`), fields: fields({ name: 'Miriam L.', context: 'Siddur 1.0 · Mincha', createdAt: '2026-12-23T09:00:00Z', done: true, pictures: 0, messages: [{ by: 'user', text: `Wort ${n}`, pictures: 0 }], reports: [], ...more }) });
   report(1, { pictures: 1, reports: [{ type: 'text', title: 'Zeile fehlt', place: 'Mincha', seen: 's', expected: '', guess: '', pictures: [1], halachic: true, private: false }] });
   docs.set(name(`feedback/${id(1)}/pictures/1`), { name: name(`feedback/${id(1)}/pictures/1`), fields: { data: { bytesValue: 'SlBH' } } });
-  report(2);
+  report(2, { owner: true, tags: ['v2', 'look'], reports: [{ type: 'text', area: 'labels', title: 'HaMason', place: 'Startseite', seen: 's', expected: '', guess: '', pictures: [], halachic: false, private: false }] });
+  report(4, { owner: false, tags: [] });
   report(3, { done: false, createdAt: new Date().toISOString() }); // still talking
   const first = await run('inbox');
   assert.equal(first.status, 0, first.out);
-  assert.match(first.out, /# Inbox: 2 new[\s\S]*## lobby:00000001[\s\S]*Miriam L\.[\s\S]*> Wort 1[\s\S]*HALACHA[\s\S]*> Title: Zeile fehlt[\s\S]*No reading by the AI/);
+  assert.match(first.out, /# Inbox: 3 new[\s\S]*## lobby:00000001[\s\S]*Miriam L\.[^\n]*\nWritten by the user of this intake: not recorded[^\n·]*\n[\s\S]*> Wort 1[\s\S]*HALACHA[\s\S]*> Title: Zeile fehlt\n> Place[\s\S]*No reading by the AI/);
+  assert.match(first.out, /## lobby:00000002[^#]*intake: yes, checked by login · Marked: v2, look\n[^#]*> Title: HaMason\n> Area: labels\n/);
+  assert.match(first.out, /## lobby:00000004[^#]*intake: no\n/);
   assert.equal(fs.readFileSync(path.join(p.dir, 'svg/lobby-00000001-1.jpg'), 'utf8'), 'JPG');
   p.change(d => { d.issues.find(i => i.number === 7).body = `Gemeldet von: Miriam L. (lobby:${id(1)})\n\n${d.issues.find(i => i.number === 7).body}`; });
   assert.match((await run('publish')).out, /Told the reporters: 1 new status/);
   assert.deepEqual([1, 2].map(n => docs.get(name(`feedback/${id(n)}`)).fields.status?.stringValue), ['planned', undefined]);
   assert.match(docs.get(name(`feedback/${id(1)}`)).fields.name.stringValue, /Miriam/); // the rest stays
   assert.match((await run('publish')).out, /reporters: 0/);
-  assert.match((await run('inbox')).out, /Inbox: 1 new[\s\S]*lobby:00000002/);
+  assert.match((await run('inbox')).out, /Inbox: 2 new[\s\S]*lobby:00000002/);
 });
 
 test('the online copy needs a project', t => {
@@ -439,7 +449,7 @@ test('a closer look brings back one screenshot per option', t => {
   p.change(d => { delete d.failOn; });
 
   assert.equal(show(['a.jpg', 'b.jpg'], { options: ['Zwei | Zeilen', 'Klein'], proposal: 1 }).status, 0);
-  assert.match(p.issue(7).comments.at(-1).body, /Varianten zur Auswahl[\s\S]*Zwei \\\| Zeilen \| Klein \|\n\| !\[Intake: Variante 1\]\(https:[^|]*\| !\[Intake: Variante 2\]\(https:/);
+  assert.match(p.issue(7).comments.at(-1).body, /Varianten zur Auswahl[\s\S]*Zwei \\\| Zeilen \| Klein \|\n\| !\[Intake: Variante 1, a\.jpg\]\(https:[^|]*\| !\[Intake: Variante 2, b\.jpg\]\(https:/);
   assert.deepEqual([p.item(7).status, p.item(7).note], ['new', undefined]);
   p.run(['build']);
   const shown = p.page().items[6];
@@ -448,6 +458,30 @@ test('a closer look brings back one screenshot per option', t => {
   p.run(['update', '-'], [{ id: '#7', options: ['Neu', 'Anders'] }]);
   p.run(['build']);
   assert.equal(p.page().items[6].variants, undefined); // old pictures never stand next to new options
+});
+
+test('comparison branches are named for deletion as soon as nobody needs them', t => {
+  const p = project(t);
+  for (const n of ['a', 'b', 'c']) fs.writeFileSync(path.join(p.dir, 'svg', `${n}.jpg`), Buffer.from([0xff, 0xd8, 0xff, n.charCodeAt(0)]));
+  const cleanUp = r => { assert.equal(r.status, 0, r.stderr); return r.stdout.match(/^CLEAN UP .*$/gm) ?? []; };
+  const decide = (from, status, id = '#7') => cleanUp(p.run(['apply', '-'], paste({ [id]: { from, status } })));
+  const show = (...variants) => cleanUp(p.run(['update', '-'], [{ id: '#7', options: variants, proposal: 0, variants }]));
+  assert.deepEqual(decide('new', 'later', '#6'), []); // never compared, so there is no branch
+
+  assert.deepEqual(decide('new', 'look'), []);
+  assert.deepEqual(show('a.jpg', 'b.jpg'), []);
+  assert.deepEqual(decide('new', 'look'), []); // the favourite may come back in the next round
+  assert.match(show('b.jpg', 'c.jpg')[0], /^CLEAN UP #7: .*intake\/7-\*.*earlier rounds/);
+  assert.match(decide('new', 'now')[0], /^CLEAN UP #7: .*intake\/7-\*.*except/);
+  assert.doesNotMatch(decide('now', 'later')[0], /except/);
+  assert.equal(decide('later', 'look').length, 0);
+  assert.equal(decide('look', 'rejected').length, 1);
+});
+
+test('a decision during the first closer look names the branches, too', t => {
+  const p = project(t);
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'look' } }));
+  assert.match(p.run(['apply', '-'], paste({ '#7': { from: 'look', status: 'rejected' } })).stdout, /^CLEAN UP #7: /m);
 });
 
 test('a comment after the decision brings the request back', t => {
@@ -675,4 +709,80 @@ test('a fix prepared on a draft pull request is not verified by the decision', t
   assert.match(p.run(['update', '-'], [{ id: '#7', result }]).stderr, /still says "Vorbereitet"/);
   assert.equal(p.run(['update', '-'], [{ id: '#7', result: proof({ 'Testen in': undefined }) }]).status, 0);
   assert.match(p.run(['brief']).stdout, /DECIDED AND VERIFIED: only the release is missing\n### #7/);
+});
+
+test('question and options are readable on GitHub, always as the block has them', t => {
+  const p = project(t);
+  const text = nr => p.issue(nr).body.match(/<!-- intake:options[\s\S]*<!-- \/intake:options -->/)?.[0];
+  const outdated = () => p.run(['build']).stderr.match(/CHECK (.*): GitHub does not show/)?.[1];
+  assert.equal(outdated(), undefined);
+  p.run(['add', '-'], [{ ...request, question: 'Wie <b>breit</b>?', options: ['Schmal', 'Breit\nund hoch'], proposal: 1, reason: 'Passt besser.' }]);
+  assert.match(text(10), /\n\*\*Wie &lt;b>breit&lt;\/b>\?\*\*\n\n1\. Schmal\n2\. Breit und hoch \*\*\(Empfehlung\)\*\*\n\nEmpfehlung: Passt besser\.\n/);
+  assert.equal(p.item(10).desc, request.desc); // not part of the text by the reporter
+  p.run(['apply', '-'], paste({ '#10': { from: 'new', status: 'now', choice: 'Schmal' } }));
+  assert.match(text(10), /1\. Schmal \*\*\(gewählt\)\*\*/);
+  assert.equal(p.issue(10).body.match(/<!-- intake:options/g).length, 1);
+  assert.equal(outdated(), undefined);
+
+  // Issues from before this text existed, and texts changed by hand.
+  p.change(d => {
+    d.issues[4].body = d.issues[4].body.replace(/<!-- intake:options[\s\S]*<!-- \/intake:options -->\n\n/, '');
+    d.issues[6].body = d.issues[6].body.replace('1. Name über zwei Zeilen', '1. Name über drei Zeilen').replace(/\n/g, '\r\n');
+  });
+  assert.equal(outdated(), '#5, #7');
+  const { comments } = p.issue(7), old = p.item(7);
+  assert.equal(p.run(['update', '-'], [{ id: '#5' }, { id: '#7' }]).status, 0);
+  assert.equal(outdated(), undefined);
+  assert.deepEqual([p.issue(7).comments, p.item(7)], [comments, old]); // only the text is new
+  p.run(['update', '-'], [{ id: '#5', question: null, options: null, proposal: null, reason: null }]);
+  assert.equal(text(5), undefined);
+});
+
+test('every screenshot reaches its issue', t => {
+  const p = project(t);
+  const file = name => path.join(p.dir, 'svg', name);
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 1]);
+  const loose = () => p.run(['build']).stderr.match(/CHECK (.*): screenshots in no issue/)?.[1];
+  const post = screenshots => p.run(['update', '-'], [{ id: '#7', screenshots }]);
+  assert.equal(loose(), undefined);
+  for (const name of ['ipad.jpg', 'quer.jpg', 'drin.jpg', 'lobby-1a-1.jpg', '7-v1.jpg']) fs.writeFileSync(file(name), jpg);
+  fs.writeFileSync(file('neu.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><image href="drin.jpg"/></svg>');
+  assert.equal(loose(), 'ipad.jpg, quer.jpg');
+
+  const ipad = { file: 'ipad.jpg', text: 'iPad' };
+  for (const bad of ['ipad.jpg', [], ['ipad.jpg'], [{ file: 'ipad.jpg' }], [ipad, ipad], [{ ...ipad, file: 'fehlt.jpg' }], [{ ...ipad, file: '../ipad.jpg' }], [{ ...ipad, text: 'miriam@example.org' }]]) assert.equal(post(bad).status, 1, JSON.stringify(bad));
+  assert.equal(p.db().writes, undefined);
+  assert.equal(post([{ ...ipad, text: 'iPad | [groß]' }, { file: 'quer.jpg', text: 'iPhone quer' }]).status, 0);
+  assert.match(p.issue(7).comments.at(-1).body, /^\*\*Screenshots\*\*\n\n\| iPad \\\| \[groß\] \| iPhone quer \|\n\| --- \| --- \|\n\| !\[Intake: iPad \\\| groß, ipad\.jpg\]\(https:[^|]*\| !\[Intake: iPhone quer, quer\.jpg\]\(https:/);
+  assert.equal(p.item(7).comments.length, 1); // a comment by intake is no news
+  assert.equal(p.item(7).status, 'new');
+  assert.equal(loose(), undefined);
+  assert.match(post([ipad]).stderr, /ipad\.jpg is in the issue already/);
+});
+
+test('a picture the reporter brought along is not uploaded a second time', t => {
+  const p = project(t);
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="5" height="5"/></svg>';
+  for (const nr of [6, 9]) fs.writeFileSync(path.join(p.dir, `svg/${nr}.svg`), svg);
+  const own = url => p.change(d => { const i = d.issues[8]; i.body = `Kopfleiste.\n\n![Kopfleiste](${url})`; });
+  own('https://github.com/user-attachments/assets/1'); // a plain screenshot is not the finished picture
+  assert.match(p.run(['build']).stderr, /CHECK #9: its picture is not on GitHub/);
+  own('https://github.com/beispiel/siddur-core/blob/4f1c2ab/evidence/kopf.svg?raw=true');
+  const { stderr } = p.run(['build']);
+  assert.match(stderr, /CHECK #6: its picture is not on GitHub/);
+  assert.doesNotMatch(stderr, /CHECK #9: its picture/);
+  assert.ok(p.page().items[8].svg);
+});
+
+test('a proof picture made after the result is missed, and notes outside the brief are printed', t => {
+  const p = project(t);
+  const r = p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] }, '#6': { from: 'new', status: 'later', note: 'Für v2\nvormerken' }, '#5': { from: 'new', status: 'now', note: 'steht im Brief' } }));
+  assert.match(r.stdout, /^NOTE #6 \(later\): Für v2 vormerken$/m);
+  assert.doesNotMatch(r.stdout, /NOTE #[57]/);
+  const result = proof({ 'Testen in': undefined });
+  p.run(['update', '-'], [{ id: '#7', result }]);
+  fs.writeFileSync(path.join(p.dir, 'svg/7-post.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" width="5" height="5"/></svg>');
+  assert.match(p.run(['build']).stderr, /CHECK #7: the picture after the fix is not on GitHub: [^\n]*"result"/);
+  assert.equal(p.run(['update', '-'], [{ id: '#7', result: proof({ 'Testen in': undefined, 'Kein Bild': undefined, 'Zweiter Blick': 'passt' }) }]).status, 0);
+  assert.doesNotMatch(p.run(['build']).stderr, /picture after the fix/);
 });

@@ -45,7 +45,7 @@
   {
     "number": 3,
     "title": "Audio zu einzelnen Gebeten",
-    "body": "Gebete zum Mithören anbieten.\n\n```intake\n{\n  \"source\": \"Chat 14.12.\"\n}\n```\n",
+    "body": "Gebete zum Mithören anbieten.\n\nRoadmap: v2\n\n```intake\n{\n  \"source\": \"Chat 14.12.\"\n}\n```\n",
     "labels": [
       {
         "name": "enhancement"
@@ -100,7 +100,7 @@
   {
     "number": 5,
     "title": "Gebetszeiten-Widget nach Sonnenuntergang",
-    "body": "Gemeldet von: Miriam K. · TestFlight, Build 118 · iPhone, iOS 27.3 · 19.12.2026\n\nNach Sonnenuntergang zeigt das Widget weiter die Zeiten des Morgens.\n\nAbnahme:\nGerät: iPhone und Android-Telefon, kleines und mittleres Widget\nSchritte: Uhrzeit auf 30 Minuten nach Sonnenuntergang stellen → Widget ansehen\nErwartet: keine Zeit liegt in der Vergangenheit, jede Zeit von morgen trägt „morgen“\n\n```intake\n{\n  \"source\": \"testflight:demo-0005\",\n  \"question\": \"Was soll das Widget nach Sonnenuntergang zeigen?\",\n  \"options\": [\n    \"Die Zeiten von morgen, als „morgen“ gekennzeichnet\",\n    \"Nur die Zeiten, die heute noch kommen\",\n    \"Alles stehen lassen, vergangene Zeiten ausgrauen\"\n  ],\n  \"proposal\": 0,\n  \"reason\": \"Das Widget ist nie leer, und vergangene Zeiten braucht niemand mehr.\"\n}\n```\n",
+    "body": "Gemeldet von: Miriam K. · TestFlight, Build 118 · iPhone, iOS 27.3 · 19.12.2026\n\nNach Sonnenuntergang zeigt das Widget weiter die Zeiten des Morgens.\n\nAbnahme:\nGerät: iPhone und Android-Telefon, kleines und mittleres Widget\nSchritte: Uhrzeit auf 30 Minuten nach Sonnenuntergang stellen → Widget ansehen\nErwartet: keine Zeit liegt in der Vergangenheit, jede Zeit von morgen trägt „morgen“\n\n<!-- intake:options · entsteht aus dem Block darunter, hier nichts ändern -->\n**Was soll das Widget nach Sonnenuntergang zeigen?**\n\n1. Die Zeiten von morgen, als „morgen“ gekennzeichnet **(Empfehlung)**\n2. Nur die Zeiten, die heute noch kommen\n3. Alles stehen lassen, vergangene Zeiten ausgrauen\n\nEmpfehlung: Das Widget ist nie leer, und vergangene Zeiten braucht niemand mehr.\n\n<!-- /intake:options -->\n\n```intake\n{\n  \"source\": \"testflight:demo-0005\",\n  \"question\": \"Was soll das Widget nach Sonnenuntergang zeigen?\",\n  \"options\": [\n    \"Die Zeiten von morgen, als „morgen“ gekennzeichnet\",\n    \"Nur die Zeiten, die heute noch kommen\",\n    \"Alles stehen lassen, vergangene Zeiten ausgrauen\"\n  ],\n  \"proposal\": 0,\n  \"reason\": \"Das Widget ist nie leer, und vergangene Zeiten braucht niemand mehr.\"\n}\n```\n",
     "labels": [
       {
         "name": "enhancement"
@@ -143,7 +143,7 @@
   {
     "number": 7,
     "title": "Kleines Widget schneidet lange Namen ab",
-    "body": "Gemeldet von: David L. · TestFlight, Build 118 · iPhone, iOS 27.2 · 21.12.2026\n\nIm kleinen Widget stehen Name und Uhrzeit in einer Zeile. Aus „Mincha Gedola (frühestens)“ wird „Mincha G…“.\n\nAbnahme:\nGerät: iPhone, kleines Widget, größte Schriftstufe ohne Bedienungshilfen\nSchritte: Widget mit „Mincha Gedola (frühestens)“ anzeigen\nErwartet: der ganze Name und die Uhrzeit sind lesbar, nirgends „…“\n\n```intake\n{\n  \"source\": \"testflight:demo-0007\",\n  \"question\": \"Wie bekommt der Name im kleinen Widget genug Platz?\",\n  \"options\": [\n    \"Name über zwei Zeilen, Uhrzeit darunter\",\n    \"Eine Zeile behalten und die Schrift verkleinern\"\n  ],\n  \"proposal\": 0,\n  \"reason\": \"Verkleinerte Schrift wird bei den längsten Namen unlesbar.\"\n}\n```\n",
+    "body": "Gemeldet von: David L. · TestFlight, Build 118 · iPhone, iOS 27.2 · 21.12.2026\n\nIm kleinen Widget stehen Name und Uhrzeit in einer Zeile. Aus „Mincha Gedola (frühestens)“ wird „Mincha G…“.\n\nAbnahme:\nGerät: iPhone, kleines Widget, größte Schriftstufe ohne Bedienungshilfen\nSchritte: Widget mit „Mincha Gedola (frühestens)“ anzeigen\nErwartet: der ganze Name und die Uhrzeit sind lesbar, nirgends „…“\n\n<!-- intake:options · entsteht aus dem Block darunter, hier nichts ändern -->\n**Wie bekommt der Name im kleinen Widget genug Platz?**\n\n1. Name über zwei Zeilen, Uhrzeit darunter **(Empfehlung)**\n2. Eine Zeile behalten und die Schrift verkleinern\n\nEmpfehlung: Verkleinerte Schrift wird bei den längsten Namen unlesbar.\n\n<!-- /intake:options -->\n\n```intake\n{\n  \"source\": \"testflight:demo-0007\",\n  \"question\": \"Wie bekommt der Name im kleinen Widget genug Platz?\",\n  \"options\": [\n    \"Name über zwei Zeilen, Uhrzeit darunter\",\n    \"Eine Zeile behalten und die Schrift verkleinern\"\n  ],\n  \"proposal\": 0,\n  \"reason\": \"Verkleinerte Schrift wird bei den längsten Namen unlesbar.\"\n}\n```\n",
     "labels": [
       {
         "name": "bug"
@@ -172,7 +172,7 @@
   {
     "number": 8,
     "title": "Hebräisch, Deutsch und Umschrift sind überall gleichwertig",
-    "body": "Aus #4 (Suche findet Niqqud nicht) und #6 (Überschrift fehlt in der Umschrift).\n\nGegeben: ein Inhalt liegt in drei Spuren vor.\nWenn: er angezeigt oder gesucht wird.\nDann: verhalten sich alle drei Spuren gleich, und keine hat weniger Inhalt.\n\nNoch nicht geprüft: Web.\n\nAbnahme:\nGerät: alle\nSchritte: jeden Abschnitt in den drei Spuren vergleichen → ein Wort in jeder Spur suchen\nErwartet: gleich viele Absätze und Überschriften, die Suche findet das Wort in jeder Spur\n\n```intake\n{\n  \"source\": \"Regel aus #4, #6\",\n  \"question\": \"Wie weit gilt die Regel?\",\n  \"options\": [\n    \"Für alle Gebetstexte und die Suche\",\n    \"Nur für Gebetstexte\"\n  ],\n  \"proposal\": 0,\n  \"reason\": \"Einer der beiden Fälle betrifft die Suche.\"\n}\n```\n",
+    "body": "Aus #4 (Suche findet Niqqud nicht) und #6 (Überschrift fehlt in der Umschrift).\n\nGegeben: ein Inhalt liegt in drei Spuren vor.\nWenn: er angezeigt oder gesucht wird.\nDann: verhalten sich alle drei Spuren gleich, und keine hat weniger Inhalt.\n\nNoch nicht geprüft: Web.\n\nAbnahme:\nGerät: alle\nSchritte: jeden Abschnitt in den drei Spuren vergleichen → ein Wort in jeder Spur suchen\nErwartet: gleich viele Absätze und Überschriften, die Suche findet das Wort in jeder Spur\n\n<!-- intake:options · entsteht aus dem Block darunter, hier nichts ändern -->\n**Wie weit gilt die Regel?**\n\n1. Für alle Gebetstexte und die Suche **(Empfehlung)**\n2. Nur für Gebetstexte\n\nEmpfehlung: Einer der beiden Fälle betrifft die Suche.\n\n<!-- /intake:options -->\n\n```intake\n{\n  \"source\": \"Regel aus #4, #6\",\n  \"question\": \"Wie weit gilt die Regel?\",\n  \"options\": [\n    \"Für alle Gebetstexte und die Suche\",\n    \"Nur für Gebetstexte\"\n  ],\n  \"proposal\": 0,\n  \"reason\": \"Einer der beiden Fälle betrifft die Suche.\"\n}\n```\n",
     "labels": [
       {
         "name": "rule"

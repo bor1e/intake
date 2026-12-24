@@ -35,7 +35,7 @@ const isPrepared = it => isUrgent(it) && it.status === 'new' && !!it.result; // 
 const isVerified = it => it.status === 'now' && !!line(it.result, 'Abnahme wiederholt') && !line(it.result, 'Vorbereitet'); // fixed and proven, but in no release yet
 const urgentComment = on => on ? '**Eilig**\n\nDie Lösung wird schon vorbereitet. Übernommen wird sie erst nach der Entscheidung.' : '**Nicht mehr eilig**';
 // Comments written by intake itself. The page shows only what people add.
-const OWN_COMMENT = /^\*\*(Entscheidung: |Umgesetzt, bitte prüfen\*\*|Öffentliche Diskussion\*\*|Varianten zur Auswahl\*\*|Eilig\*\*|Nicht mehr eilig\*\*|Lösung vorbereitet, bitte entscheiden\*\*|Geprüft, wartet auf Release\*\*)/;
+const OWN_COMMENT = /^\*\*(Entscheidung: |Umgesetzt, bitte prüfen\*\*|Öffentliche Diskussion\*\*|Varianten zur Auswahl\*\*|Screenshots\*\*|Eilig\*\*|Nicht mehr eilig\*\*|Lösung vorbereitet, bitte entscheiden\*\*|Geprüft, wartet auf Release\*\*)/;
 
 // Comments as shown on the page. What came after the last decision is new: the user decided without knowing it.
 const shown = (comments, decidedAt, suffix = '') => comments.filter(c => !OWN_COMMENT.test(c.body)).map(c => ({
@@ -164,13 +164,23 @@ function ghText(args, text, png) {
   return gh([...args, '--body-file', path.join(tmp, 'text.md'), ...Object.keys(files).flatMap(name => ['--attach', path.join(tmp, name)])]);
 }
 
+// Question and options as people read them on GitHub. Written anew from the block every time, and never read back.
+const READABLE = /^<!-- intake:options\b[^\n]*-->\n[\s\S]*?^<!-- \/intake:options -->[ \t]*$/gm;
+function readable(it) {
+  if (!it.options) return '';
+  const text = s => s.trim().replace(/\s+/g, ' ').replace(/</g, '&lt;');
+  return ['<!-- intake:options · entsteht aus dem Block darunter, hier nichts ändern -->', `**${text(it.question)}**`, '',
+    ...it.options.map((o, i) => `${i + 1}. ${text(o)}${i === it.proposal ? ' **(Empfehlung)**' : ''}${o === it.choice ? ' **(gewählt)**' : ''}`), '',
+    ...(it.reason ? [`Empfehlung: ${text(it.reason)}`, ''] : []), '<!-- /intake:options -->'].join('\n');
+}
+
 const FENCE = /^```intake[ \t]*\n([\s\S]*?)\n```[ \t]*$/gm;
 
 export function fromIssue(issue, repos) {
   const labels = issue.labels.map(l => l.name);
   const raw = (issue.body ?? '').replace(/\r\n/g, '\n');
   const image = raw.match(IMAGE)?.at(-1).trim();
-  const body = raw.replace(IMAGE, '').replace(/\n{3,}(?=```intake)/, '\n\n');
+  const body = raw.replace(IMAGE, '').replace(READABLE, '').replace(/\n{3,}(?=```intake)/, '\n\n');
   const closed = issue.state === 'CLOSED';
   const label = OPEN_LABELS.find(l => labels.includes(l))?.slice('intake:'.length);
   const base = {
@@ -197,7 +207,11 @@ export function fromIssue(issue, repos) {
   const waiting = people(unanswered.filter(c => !(c.createdAt < lastDecision))).length ? [] : people(unanswered);
   const comments = shown(all, knownUntil);
   if (comments.length) base.comments = comments;
-  const meta = { labels, closed, image, decidedAt: knownUntil, newest: all.map(c => c.createdAt).sort().at(-1), waiting, unanswered: people(unanswered), postImage: all.some(c => c.body.includes('![Intake: nach der Umsetzung]')), item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
+  const pictures = [raw, ...all.map(c => c.body)].flatMap(text => [...text.matchAll(/!\[Intake: (?:[^\]\n]*, )?([\w-]+\.jpg)\]/g)].map(m => m[1]));
+  // Somebody who reports with a finished SVG has put it into the text: it needs no copy by intake.
+  const ownSvg = /(?:!\[(?!Intake: )[^\]\n]*\]\(|<img\b[^>]*\bsrc=")[^)"\s]+\.svg\b/.test(raw);
+  const compared = all.some(c => c.viewerDidAuthor && c.body.startsWith('**Varianten zur Auswahl**'));
+  const meta = { labels, closed, image, ownSvg, pictures, compared, readable: raw.match(READABLE)?.at(-1).trim() ?? '', decidedAt: knownUntil, newest: all.map(c => c.createdAt).sort().at(-1), waiting, unanswered: people(unanswered), postImage: all.some(c => c.body.includes('![Intake: nach der Umsetzung]')), item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
   const block = [...body.matchAll(FENCE)].at(-1);
   if (!block) return meta;
   let fields;
@@ -214,7 +228,7 @@ export function fromIssue(issue, repos) {
 
 export function toBody(it, image) {
   const fields = Object.fromEntries(BLOCK.filter(k => it[k] !== undefined).map(k => [k, it[k]]));
-  return `${it.desc.trim()}\n\n${image ? `${image}\n\n` : ''}\`\`\`intake\n${JSON.stringify(fields, null, 2)}\n\`\`\`\n`;
+  return `${it.desc.trim()}\n\n${[image, readable(it)].filter(Boolean).map(s => `${s}\n\n`).join('')}\`\`\`intake\n${JSON.stringify(fields, null, 2)}\n\`\`\`\n`;
 }
 
 function settings(dir) {
@@ -382,28 +396,47 @@ const publicBody = (it, { desc }) => [desc.trim(), it.question && `**${it.questi
 
 // Screenshots of the versions built for a closer look, one per option, in the order of the options.
 const variantPath = (dir, id, nr) => path.join(dir, 'svg', `${id.slice(1)}-v${nr}.jpg`);
+// The branches are mostly only on the computer of the agent, where intake cannot see them.
+const cleanUp = id => `CLEAN UP ${id}: delete the comparison branches intake/${id.slice(1)}-*`;
 const isJpg = data => data.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
 
 function variantErrors(dir, old, it, names) {
   if (old.status !== 'look') return [`${it.id}: only the user asks for a closer look`];
   if (!Array.isArray(names) || names.length < 2 || names.length > 3 || new Set(names).size < names.length) return [`${it.id}: "variants" needs 2 or 3 different screenshots`];
   if (it.options?.length !== names.length) return [`${it.id}: needs one option per variant, in the same order`];
-  return names.flatMap(name => {
-    if (typeof name !== 'string' || !/^[\w-]+\.jpg$/.test(name)) return [`${it.id}: a variant must be the name of a JPG file in svg/`];
-    const file = path.join(dir, 'svg', name);
-    if (!fs.existsSync(file)) return [`${file} not found`];
-    const data = fs.readFileSync(file);
-    return [!isJpg(data) && `${file} is not a JPG`, data.length > 400_000 && `${file} is larger than 400 kB: scale it to about 600 px width`].filter(Boolean);
-  });
+  return names.flatMap(name => jpgErrors(dir, it.id, name));
 }
 
-function postVariants({ repo }, it, pictures) {
-  const row = cells => `| ${cells.join(' | ')} |`;
-  const cell = s => s.replace(/\|/g, '\\|').replace(/\s+/g, ' ');
-  ghText(['issue', 'comment', it.id.slice(1), '-R', repo], ['**Varianten zur Auswahl**', '',
-    row(it.options.map((_, i) => `Variante ${i + 1}`)), row(it.options.map(() => '---')), row(it.options.map(cell)),
-    row(it.options.map((_, i) => `![Intake: Variante ${i + 1}](./variant-${i + 1}.jpg)`))].join('\n'),
-  Object.fromEntries(pictures.map((data, i) => [`variant-${i + 1}.jpg`, data])));
+function jpgErrors(dir, id, name) {
+  if (typeof name !== 'string' || !/^[\w-]+\.jpg$/.test(name)) return [`${id}: a screenshot must be the name of a JPG file in svg/`];
+  const file = path.join(dir, 'svg', name);
+  if (!fs.existsSync(file)) return [`${file} not found`];
+  const data = fs.readFileSync(file);
+  return [!isJpg(data) && `${file} is not a JPG`, data.length > 400_000 && `${file} is larger than 400 kB: scale it to about 600 px width`].filter(Boolean);
+}
+
+// Any other screenshot made for a request: [{ file, text }]. It is posted as a comment, so that the issue shows all there is.
+function screenshotErrors(dir, id, shots, posted) {
+  if (!Array.isArray(shots) || !shots.length || shots.length > 4 || !shots.every(s => isText(s?.file) && isText(s.text))) return [`${id}: "screenshots" needs 1–4 entries { "file": "name.jpg", "text": "what it shows" }`];
+  return shots.flatMap(({ file, text }, i) => [...jpgErrors(dir, id, file), EMAIL.test(text) && `${id}: the text of ${file} contains an e-mail address`,
+    (posted.includes(file) || shots.findIndex(s => s.file === file) < i) && `${id}: ${file} is in the issue already`].filter(Boolean));
+}
+
+// One comment with screenshots side by side. The file name in the alt text tells build which ones are on GitHub.
+function postScreenshots({ repo }, id, dir, title, heads, names, rows = []) {
+  const row = cells => `| ${cells.map(s => s.replace(/\|/g, '\\|').replace(/\s+/g, ' ')).join(' | ')} |`;
+  const alt = (name, i) => `![Intake: ${heads[i].replace(/[[\]]/g, '')}, ${name}](./shot-${i + 1}.jpg)`;
+  ghText(['issue', 'comment', id.slice(1), '-R', repo], [`**${title}**`, '', ...[heads, heads.map(() => '---'), ...rows, names.map(alt)].map(row)].join('\n'),
+    Object.fromEntries(names.map((name, i) => [`shot-${i + 1}.jpg`, fs.readFileSync(path.join(dir, 'svg', name))])));
+}
+
+// Screenshots that nobody sees on GitHub: in no SVG and in no comment. "lobby-…" are raw pictures of users, which go in cropped.
+function looseScreenshots(dir, entries) {
+  const folder = path.join(dir, 'svg');
+  if (!fs.existsSync(folder)) return [];
+  const files = fs.readdirSync(folder);
+  const used = new Set([...entries.flatMap(e => e.pictures), ...files.filter(f => f.endsWith('.svg')).flatMap(f => [...fs.readFileSync(path.join(folder, f), 'utf8').matchAll(LOCAL_IMAGE)].map(m => m[1]))]);
+  return files.filter(f => /\.(png|jpe?g|webp)$/i.test(f) && !/^lobby-|^\d+-v\d\.jpg$/.test(f) && !used.has(f));
 }
 
 function replyErrors(entry, id, reply, others) {
@@ -424,7 +457,7 @@ function update(dir, input) {
   if (!Array.isArray(changes)) fail('input must be a JSON array of changes');
   const errs = [];
   const planned = changes.map(({ id, reply, ...rest }) => {
-    const { picture, comments, public: pub, variants, ...change } = rest;
+    const { picture, comments, public: pub, variants, screenshots, ...change } = rest;
     const entry = data.entries.find(e => e.item.id === id);
     if (!entry) { errs.push(`${id}: unknown issue`); return null; }
     if (entry.unreadable) { errs.push(`${id}: ${entry.problem}; repair it on GitHub first`); return null; }
@@ -446,6 +479,7 @@ function update(dir, input) {
       delete it.note;
       delete it.choice;
     }
+    if (screenshots !== undefined) errs.push(...screenshotErrors(dir, id, screenshots, entry.pictures));
     errs.push(...validateInput(it, data.repos), ...pictureErrors(dir, picture, id), ...(pub === undefined ? [] : publicErrors(dir, data, it, pub)));
     const handsIn = change.status === 'testable' || (!!change.result && ['now', 'testable'].includes(it.status));
     const post = (handsIn || (change.result && isPrepared(it))) && fs.existsSync(postPath(dir, id)) && postPath(dir, id);
@@ -453,19 +487,19 @@ function update(dir, input) {
     if (handsIn && it.result) errs.push(...proofErrors(it, post), ...(it.status === 'testable' ? releaseErrors(data.repos, it) : []));
     // The agent may make its own exam harder, not easier. A new comment brings the request back to the user, who decides again.
     if (!['new', 'look', 'discuss'].includes(old.status) && !newComments(old).length && hasAcceptance(old) && !acceptance(old).split('\n').every(l => acceptance(it).includes(l))) errs.push(`${id}: the user approved this "Abnahme" with the decision: you can only add to its lines. If it is wrong, tell the user; they can send it back with "Überarbeiten"`);
-    return { entry, it, picture, pub, post, variants, newOptions: JSON.stringify(it.options) !== JSON.stringify(old.options), comment: it.result && (it.result !== old.result || it.status !== old.status || (post && !entry.postImage)) ? `**${isPrepared(it) ? 'Lösung vorbereitet, bitte entscheiden' : isVerified(it) ? 'Geprüft, wartet auf Release' : 'Umgesetzt, bitte prüfen'}**\n\n${it.result}` : urgency };
+    return { entry, it, picture, pub, post, variants, screenshots, newOptions: JSON.stringify(it.options) !== JSON.stringify(old.options), comment: it.result && (it.result !== old.result || it.status !== old.status || (post && !entry.postImage)) ? `**${isPrepared(it) ? 'Lösung vorbereitet, bitte entscheiden' : isVerified(it) ? 'Geprüft, wartet auf Release' : 'Umgesetzt, bitte prüfen'}**\n\n${it.result}` : urgency };
   });
   if (errs.length) fail(...errs, 'nothing was changed');
-  const uploads = planned.map(p => ({ picture: p.picture && toPng(path.join(dir, 'svg', p.picture)), pubPicture: p.pub?.picture && toPng(path.join(dir, 'svg', p.pub.picture)), post: p.post && p.comment && toPng(p.post),
-    shots: p.variants?.map(name => fs.readFileSync(path.join(dir, 'svg', name))) }));
+  const uploads = planned.map(p => ({ picture: p.picture && toPng(path.join(dir, 'svg', p.picture)), pubPicture: p.pub?.picture && toPng(path.join(dir, 'svg', p.pub.picture)), post: p.post && p.comment && toPng(p.post) }));
   prepareWrite(data);
-  planned.forEach(({ id, reply, entry, it, comment, picture, pub, newOptions }, i) => {
+  planned.forEach(({ id, reply, entry, it, comment, picture, pub, variants, screenshots, newOptions }, i) => {
     if (reply) {
       gh(['issue', 'comment', id.slice(1), '-R', data.repo, '--body-file', '-'], reply);
       return console.log(`answered ${id}`);
     }
-    const { pubPicture, shots, ...own } = uploads[i];
-    if (shots) postVariants(data, it, shots); // before the status changes: if this fails, the closer look is still open
+    const { pubPicture, ...own } = uploads[i];
+    if (screenshots) postScreenshots(data, it.id, dir, 'Screenshots', screenshots.map(s => s.text), screenshots.map(s => s.file));
+    if (variants) postScreenshots(data, it.id, dir, 'Varianten zur Auswahl', variants.map((_, n) => `Variante ${n + 1}`), variants, [it.options]); // before the status changes: if this fails, the closer look is still open
     if (pub) {
       it.discussion = ghText(['issue', 'create', '-R', data.discuss, `--title=${pub.title}`], publicBody(it, pub) + (pubPicture ? '\n\n![Bild zum Vorschlag](./picture.png)' : ''), pubPicture).trim();
       console.log(`published ${it.id}: ${it.discussion}`);
@@ -474,8 +508,10 @@ function update(dir, input) {
     write(data, entry, it, { comment, ...own });
     if (picture) fs.renameSync(path.join(dir, 'svg', picture), svgPath(dir, it.id));
     // Old screenshots must not stand next to new options. GitHub keeps them in the comment.
+    const shots = variants?.map(name => fs.readFileSync(path.join(dir, 'svg', name)));
     if (shots || newOptions) for (const nr of [1, 2, 3]) fs.rmSync(variantPath(dir, it.id, nr), { force: true });
     shots?.forEach((shot, n) => fs.writeFileSync(variantPath(dir, it.id, n + 1), shot));
+    if (shots && entry.compared) console.log(`${cleanUp(it.id)} of earlier rounds that are not in this comparison`);
     console.log(`updated ${it.id} "${it.title}"`);
   });
 }
@@ -484,8 +520,9 @@ const svgPath = (dir, id) => path.join(dir, 'svg', `${id.replace('#', '')}.svg`)
 const postPath = (dir, id) => svgPath(dir, `${id}-post`);
 
 // An SVG shown through <img> cannot load files, so screenshots next to it are embedded here.
+const LOCAL_IMAGE = /href="([\w.-]+\.(png|jpe?g|webp))"/gi;
 function embedded(file) {
-  return fs.readFileSync(file, 'utf8').replace(/href="([\w.-]+\.(png|jpe?g|webp))"/gi, (_, name, ext) => {
+  return fs.readFileSync(file, 'utf8').replace(LOCAL_IMAGE, (_, name, ext) => {
     const img = path.join(path.dirname(file), name);
     if (!fs.existsSync(img)) fail(`${file}: screenshot ${name} not found`);
     const mime = ext.toLowerCase().replace('jpg', 'jpeg');
@@ -506,9 +543,11 @@ function toPng(file) {
 const needsScreenshot = file => /-post\.svg$/.test(file) && !/<image\b/.test(fs.readFileSync(file, 'utf8'));
 
 function svgErrors(file) {
+  const svg = fs.readFileSync(file, 'utf8');
   return [
     needsScreenshot(file) && `${file} must contain a real screenshot, not only a drawing`,
-    EMAIL.test(fs.readFileSync(file, 'utf8')) && `${file} contains an e-mail address`
+    /@keyframes|<animate|<set\b/i.test(svg) && `${file} is animated, but the upload is a still PNG: show 3–4 moments in a row instead`,
+    EMAIL.test(svg) && `${file} contains an e-mail address`
   ].filter(Boolean);
 }
 
@@ -524,13 +563,17 @@ function pictureErrors(dir, name, id) {
 function build(dir) {
   const { project, repos, items: all, entries, demo } = load(dir);
   // A picture that is only on this computer is missing for everybody on GitHub.
-  for (const { item: it, image, postImage } of demo ? [] : entries) {
+  for (const { item: it, image, ownSvg, postImage } of demo ? [] : entries) {
     if (['done', 'rejected'].includes(it.status)) continue;
     const nr = it.id.slice(1);
     if (it.status === 'discuss' && !it.discussion) console.error(`CHECK ${it.id}: opened for discussion, but not published yet (SKILL.md, step 4)`);
-    if (!image && fs.existsSync(svgPath(dir, it.id))) console.error(`CHECK ${it.id}: its picture is not on GitHub: intake update with { "id": "${it.id}", "picture": "${nr}.svg" }`);
-    if (it.status === 'testable' && !postImage && fs.existsSync(postPath(dir, it.id))) console.error(`CHECK ${it.id}: the picture after the fix is not on GitHub: intake update with { "id": "${it.id}", "status": "testable" }`);
+    if (!image && !ownSvg && fs.existsSync(svgPath(dir, it.id))) console.error(`CHECK ${it.id}: its picture is not on GitHub: intake update with { "id": "${it.id}", "picture": "${nr}.svg" }`);
+    if ((it.status === 'testable' || isPrepared(it) || isVerified(it)) && !postImage && fs.existsSync(postPath(dir, it.id))) console.error(`CHECK ${it.id}: the picture after the fix is not on GitHub: intake update with { "id": "${it.id}", ${it.status === 'testable' ? '"status": "testable"' : '"result": "<the same text again>"'} }`);
   }
+  const outdated = demo ? [] : entries.filter(e => !e.problem && !['done', 'rejected'].includes(e.item.status) && e.readable !== readable(e.item));
+  if (outdated.length) console.error(`CHECK ${outdated.map(e => e.item.id).join(', ')}: GitHub does not show the current question and options as text. Take over what somebody changed there by hand, then write them again: intake update with [${outdated.map(e => `{ "id": "${e.item.id}" }`).join(', ')}]`);
+  const loose = demo ? [] : looseScreenshots(dir, entries);
+  if (loose.length) console.error(`CHECK ${loose.join(', ')}: screenshots in no issue: add each to the one it was made for (intake update with "screenshots"), or delete it if it is scrap or there already (SKILL.md, step 2)`);
   const unclear = demo ? [] : entries.filter(({ item: it, problem }) => !problem && ['new', 'now', 'next'].includes(it.status) && !hasAcceptance(it));
   if (unclear.length) console.error(`CHECK ${unclear.map(e => e.item.id).join(', ')}: no "Abnahme" yet: add it to "desc" with intake update, so that the user decides knowing how the fix will be checked (SKILL.md, step 2)`);
   const items = all.map(it => {
@@ -646,11 +689,12 @@ async function inbox(dir) {
       files.push(file);
     }
     console.log([
-      `## lobby:${f.id}`, `From: ${f.name} · ${f.createdAt.slice(0, 10)} · ${f.context || 'no place given'}`, files.length && `Pictures: ${files.join(', ')}`, '',
+      `## lobby:${f.id}`, `From: ${f.name} · ${f.createdAt.slice(0, 10)} · ${f.context || 'no place given'}`,
+      `Written by the user of this intake: ${f.owner === undefined ? 'not recorded, ask if it matters' : f.owner ? 'yes, checked by login' : 'no'}${f.tags?.length ? ` · Marked: ${f.tags.join(', ')}` : ''}`, files.length && `Pictures: ${files.join(', ')}`, '',
       ...f.messages.map(m => `${m.by === 'ai' ? 'AI' : 'User'}:\n${quote(m.text || '(only pictures)')}`), '',
       f.reports.length ? 'Reading of the AI, not checked:' : 'No reading by the AI: read the words and pictures yourself.',
       ...f.reports.flatMap((r, i) => [`${i + 1}. ${r.type}${r.halachic ? ' · HALACHA: ask a rabbi' : ''}${r.private ? ' · PRIVATE: crop the picture' : ''}`,
-        quote([['Title', r.title], ['Place', r.place], ['Seen', r.seen], ['Expected', r.expected], ['Guess', r.guess], ['Pictures', r.pictures.join(', ')]].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n'))]), ''
+        quote([['Title', r.title], ['Area', r.area], ['Place', r.place], ['Seen', r.seen], ['Expected', r.expected], ['Guess', r.guess], ['Pictures', r.pictures.join(', ')]].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n'))]), ''
     ].filter(l => l !== 0).join('\n'));
   }
 }
@@ -713,10 +757,11 @@ function apply(dir, input) {
     const wanted = isPrepared(it) && status === 'now';
     if (isPrepared(it) && !wanted) console.log(`PREPARED FIX ${id} is not wanted like this (${status}): ${status === 'new' ? 'rework' : 'close'} its draft pull request. It was:\n${it.result.replace(/^/gm, '> ')}\n`);
     if (d.status !== 'done' && !wanted) delete next.result; // a rework needs a new check, not the old one
+    if (next.note && ['next', 'later', 'rejected'].includes(status)) console.log(`NOTE ${id} (${status}): ${next.note.replace(/\s+/g, ' ')}`); // the brief shows these only by title, if at all
     planned.push([entry, next, decisionComment(d.from, next), d.from]);
   }
   if (planned.length) prepareWrite(data);
-  for (const [entry, next, comment, from, flagOnly] of planned) { write(data, entry, next, { comment }); if (next.discussion) answerPublic(from, next, entry.publicPeople); Object.assign(entry, { item: next, ...(!flagOnly && { waiting: entry.unanswered }) }); }
+  for (const [entry, next, comment, from, flagOnly] of planned) { write(data, entry, next, { comment }); if (next.discussion) answerPublic(from, next, entry.publicPeople); if (!flagOnly && (entry.compared || from === 'look') && !['new', 'look', 'discuss'].includes(next.status)) console.log(`${cleanUp(next.id)}${['now', 'next'].includes(next.status) ? ', except the one you continue' : ''}\n`); Object.assign(entry, { item: next, ...(!flagOnly && { waiting: entry.unanswered }) }); }
   brief(dir, { ...data, items: data.entries.map(e => e.item) });
 }
 
