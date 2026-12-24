@@ -74,7 +74,7 @@
   {
     "number": 4,
     "title": "Suche findet hebräische Wörter mit Niqqud nicht",
-    "body": "Die Suche nach „שָׁלוֹם“ liefert keinen Treffer, „שלום“ schon.\n\nAbnahme:\nGerät: iPhone und Android-Telefon\nSchritte: Suche öffnen → „שָׁלוֹם“ eingeben → „שלום“ eingeben\nErwartet: beide Suchen zeigen gleich viele Treffer, mindestens einen\n\n```intake\n{\n  \"source\": \"beispiel/siddur-android#22\",\n  \"result\": \"Geändert: Die Suche ignoriert Niqqud im Suchwort.\\nTesten in: iOS 1.2.0 (TestFlight), Android 1.2.0\\nPrüfen:\\n1. „שָׁלוֹם“ suchen: gleiche Treffer wie bei „שלום“.\\n2. Ein Wort suchen, das es nicht gibt: weiterhin kein Treffer.\\nVorher: iOS 1.1.0 und Android 1.1.0 finden „שָׁלוֹם“ 0-mal, „שלום“ 12-mal\\nNachher: iOS 4f1c2ab, Android 9d03e7c: beide Wörter 12-mal\\nAbnahme wiederholt: iPhone 17 (Simulator, iOS 27.3), Pixel 9 (Emulator)\\nTests: Suche iOS 14/14, Android 14/14\\nZweiter Blick: Screenshot passt zur Abnahme\\nNicht geprüft: iPad\"\n}\n```\n",
+    "body": "Die Suche nach „שָׁלוֹם“ liefert keinen Treffer, „שלום“ schon.\n\nAbnahme:\nGerät: iPhone und Android-Telefon\nSchritte: Suche öffnen → „שָׁלוֹם“ eingeben → „שלום“ eingeben\nErwartet: beide Suchen zeigen gleich viele Treffer, mindestens einen\n\n```intake\n{\n  \"source\": \"beispiel/siddur-android#22\",\n  \"result\": \"So testest du:\\n1. Lupe oben rechts antippen.\\n2. „שָׁלוֹם“ eingeben → es erscheinen 12 Treffer.\\n3. Nur „שלום“ eingeben → dieselben 12 Treffer.\\nTesten in: iOS 1.2.0 (TestFlight), Android 1.2.0\\nVorher: iOS 1.1.0 und Android 1.1.0 finden „שָׁלוֹם“ 0-mal\\nGeht: iOS 4f1c2ab auf iPhone 17 (Simulator), Android 9d03e7c auf Pixel 9 (Emulator)\\nNicht geprüft: iPad\"\n}\n```\n",
     "labels": [
       {
         "name": "bug"

@@ -147,12 +147,12 @@ The check is agreed on before the work. Every request ends with an **Abnahme**: 
 
 ```text
  AGREE                BUILD               PROVE                  RELEASE              ACCEPT
- Abnahme: device, ──▶ test fails     ──▶ Abnahme repeated,  ──▶ GitHub confirms  ──▶ you click Passt
- steps, expected      first, then         tests, second look     that the version     or Nachbessern
- (you, with Jetzt)    the fix             at the screenshot      contains the fix
+ Abnahme: device, ──▶ test fails     ──▶ Abnahme repeated   ──▶ GitHub confirms  ──▶ you follow the steps,
+ steps, expected      first, then         in the running app,    that the version     then click Passt
+ (you, with Jetzt)    the fix             on every platform      contains the fix     or Nachbessern
 ```
 
-`intake update` refuses a fix whose `result` does not say what failed before and on which version, on which commit it passes now, on which device the Abnahme was repeated, and which tests ran. If the change is visible, a fresh agent compares the screenshot with the Abnahme. A proven fix that is in no release yet stays under **Geplant**, marked **Wartet auf Release**. It becomes `testable` only if the named version contains the commit; GitHub answers that, not the agent.
+`intake update` refuses a fix whose `result` lacks one of these: steps you can tap through (**So testest du**), what failed before and on which version (**Vorher**), and for every platform the commit and the device on which it works now (**Geht**). If the layout changed, a fresh agent looks at the screenshots as well. A proven fix that is in no release yet stays under **Geplant**, marked **Wartet auf Release**. It becomes `testable` only if the named version contains the commit; GitHub answers that, not the agent.
 
 This shows that a proof was given, not that it is true. Tests that block the release in the repositories of the apps have to do that.
 

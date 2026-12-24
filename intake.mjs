@@ -32,7 +32,7 @@ const URGENT = 'intake:urgent';
 const canBeUrgent = status => ['new', 'now', 'testable'].includes(status);
 const isUrgent = it => it.urgent === true && canBeUrgent(it.status);
 const isPrepared = it => isUrgent(it) && it.status === 'new' && !!it.result; // fixed on a draft pull request, not decided yet
-const isVerified = it => it.status === 'now' && !!line(it.result, 'Abnahme wiederholt') && !line(it.result, 'Vorbereitet'); // fixed and proven, but in no release yet
+const isVerified = it => it.status === 'now' && !!line(it.result, 'Geht') && !line(it.result, 'Vorbereitet'); // fixed and proven, but in no release yet
 const urgentComment = on => on ? '**Eilig**\n\nDie Lösung wird schon vorbereitet. Übernommen wird sie erst nach der Entscheidung.' : '**Nicht mehr eilig**';
 // Comments written by intake itself. The page shows only what people add.
 const OWN_COMMENT = /^\*\*(Entscheidung: |Umgesetzt, bitte prüfen\*\*|Öffentliche Diskussion\*\*|Varianten zur Auswahl\*\*|Screenshots\*\*|Eilig\*\*|Nicht mehr eilig\*\*|Lösung vorbereitet, bitte entscheiden\*\*|Geprüft, wartet auf Release\*\*)/;
@@ -119,22 +119,24 @@ const NO_ACCEPTANCE = '"desc" needs a block "Abnahme:" with the lines "Gerät: �
 const UNPROVEN = /^(?:nein|offen|-+|n\/a)\.?$|nicht (?:geprüft|getestet|ausgeführt|wiederholt|möglich)/i;
 const COMMIT = '[0-9a-f]{7,40}', VERSION = '\\d+(?:\\.\\d+)+';
 const named = (it, name, platform, what) => line(it.result, name).match(new RegExp(`(?<![\\w-])${platform} v?(${what})(?![\\w])`, 'i'))?.[1];
+const hasSteps = it => /^So testest du:[ \t]*\n[ \t]*1\. \S/m.test(it.result);
 
-function proofErrors(it, post) {
-  const missing = ['Geändert', 'Vorher', 'Nachher', 'Abnahme wiederholt', 'Tests', post ? 'Zweiter Blick' : 'Kein Bild'].filter(name => !line(it.result, name) || UNPROVEN.test(line(it.result, name)));
+function proofErrors(it) {
+  const missing = ['Vorher', 'Geht'].filter(name => !line(it.result, name) || UNPROVEN.test(line(it.result, name)));
   return [
     !hasAcceptance(it) && NO_ACCEPTANCE,
     line(it.result, 'Vorbereitet') && '"result" still says "Vorbereitet": finish the pull request first, then prove the fix as it is on the main branch',
+    !hasSteps(it) && '"result" needs "So testest du:" with numbered steps the user can tap through, like "1. Tehillim öffnen" (SKILL.md, step 5)',
     missing.length && `"result" must prove the fix. Missing, or not done: ${missing.map(name => `"${name}: …"`).join(', ')} (SKILL.md, step 5)`,
     ['bug', 'text'].includes(it.type) && !new RegExp(`${VERSION}|\\b${COMMIT}\\b`).test(line(it.result, 'Vorher')) && '"Vorher" must name the version or commit on which the check failed',
-    ...it.platforms.map(p => !named(it, 'Nachher', p, COMMIT) && `"Nachher" must name the commit for ${p}, like "${p} 4f1c2ab"`)
+    ...it.platforms.map(p => !named(it, 'Geht', p, `${COMMIT}(?= auf \\S)`) && `"Geht" must name the commit and the device you tried it on for ${p}, like "${p} 4f1c2ab auf iPhone 17 (Simulator)"`)
   ].filter(Boolean).map(msg => `${it.id}: ${msg}`);
 }
 
 // The user can only try what is released. GitHub knows whether a version contains the commit.
 function releaseErrors(repos, it) {
   return it.platforms.flatMap(p => {
-    const version = named(it, 'Testen in', p, VERSION), commit = named(it, 'Nachher', p, COMMIT);
+    const version = named(it, 'Testen in', p, VERSION), commit = named(it, 'Geht', p, COMMIT);
     if (!version) return [`${it.id}: "Testen in" must name the released version for ${p}, like "${p} 1.2.0". Not released yet: hand in the "result" without a "status"`];
     if (!commit) return []; // reported above
     const { stdout, stderr, error } = spawnSync('gh', ['api', `repos/${repos[p]}/compare/${commit}...v${version}`, '--jq', '.status'], { encoding: 'utf8' });
@@ -484,7 +486,7 @@ function update(dir, input) {
     const handsIn = change.status === 'testable' || (!!change.result && ['now', 'testable'].includes(it.status));
     const post = (handsIn || (change.result && isPrepared(it))) && fs.existsSync(postPath(dir, id)) && postPath(dir, id);
     if (post) errs.push(...svgErrors(post));
-    if (handsIn && it.result) errs.push(...proofErrors(it, post), ...(it.status === 'testable' ? releaseErrors(data.repos, it) : []));
+    if (handsIn && it.result) errs.push(...proofErrors(it), ...(it.status === 'testable' ? releaseErrors(data.repos, it) : []));
     // The agent may make its own exam harder, not easier. A new comment brings the request back to the user, who decides again.
     if (!['new', 'look', 'discuss'].includes(old.status) && !newComments(old).length && hasAcceptance(old) && !acceptance(old).split('\n').every(l => acceptance(it).includes(l))) errs.push(`${id}: the user approved this "Abnahme" with the decision: you can only add to its lines. If it is wrong, tell the user; they can send it back with "Überarbeiten"`);
     return { entry, it, picture, pub, post, variants, screenshots, newOptions: JSON.stringify(it.options) !== JSON.stringify(old.options), comment: it.result && (it.result !== old.result || it.status !== old.status || (post && !entry.postImage)) ? `**${isPrepared(it) ? 'Lösung vorbereitet, bitte entscheiden' : isVerified(it) ? 'Geprüft, wartet auf Release' : 'Umgesetzt, bitte prüfen'}**\n\n${it.result}` : urgency };
@@ -815,7 +817,7 @@ function brief(dir, { project, repos, items, entries, discuss } = load(dir)) {
     `## Implement now (${now.length})`, '',
     ...now.flatMap(full),
     `## Verified, waits for a release (${waiting.length}): do not build it again; once released, make it testable (SKILL.md, step 5)`, '',
-    ...waiting.map(i => `- ${i.id} ${i.title} · ${line(i.result, 'Nachher')}`), '',
+    ...waiting.map(i => `- ${i.id} ${i.title} · ${line(i.result, 'Geht')}`), '',
     `## Next, do not start yet (${next.length})`, '',
     ...next.map(i => `- ${i.id} ${i.title}`)
   ].join('\n'));

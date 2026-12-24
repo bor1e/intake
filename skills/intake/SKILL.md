@@ -273,34 +273,34 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
    - If the user chose another way, tell them before you build your own. Close the pull request of somebody else only after they agree.
 3. If the expected behaviour is new or was unclear, change its scenario in the feature set in the same piece of work. A plain typo needs none.
 4. Write `Refs owner/repo#7` in the commit and the pull request. Never `Closes` or `Fixes`: only the user closes an issue, with **Passt**.
-5. Prove the fix, then write `result` in German, in this form:
+5. Prove the fix, then write `result` in German, in this form. Nothing else belongs into it:
 
    ```text
-   Geändert: Die Suche ignoriert Niqqud im Suchwort.
+   So testest du:
+   1. Lupe oben rechts antippen.
+   2. „שָׁלוֹם“ eingeben → es erscheinen 12 Treffer.
+   3. Nur „שלום“ eingeben → dieselben 12 Treffer.
    Testen in: iOS 0.38.0 (TestFlight), Android 0.30.0
-   Prüfen:
-   1. „שָׁלוֹם“ suchen: gleiche Treffer wie bei „שלום“.
-   2. Ein Wort suchen, das es nicht gibt: weiterhin kein Treffer.
-   Vorher: iOS 0.37.0 und Android 0.29.0 finden „שָׁלוֹם“ 0-mal, „שלום“ 12-mal
-   Nachher: iOS 4f1c2ab, Android 9d03e7c: beide Wörter 12-mal
-   Abnahme wiederholt: iPhone 17 (Simulator, iOS 27.3), Pixel 9 (Emulator)
-   Tests: SearchTests iOS 14/14, Android 14/14, https://github.com/owner/siddur-ios/actions/runs/1
-   Zweiter Blick: Screenshot passt zur Abnahme
-   Regeln: FS-00.2
+   Vorher: iOS 0.37.0 und Android 0.29.0 finden „שָׁלוֹם“ 0-mal
+   Geht: iOS 4f1c2ab auf iPhone 17 (Simulator), Android 9d03e7c auf Pixel 9 (Emulator)
    Nicht geprüft: iPad
    ```
 
+   - `So testest du`: for somebody who knows the app but not the change, 2–6 steps, one minute.
+     - Start on the home screen or at a tab. One action per step, named as it stands on the screen: „Unten „Tehillim“ antippen“, „Kapitel direkt wählen → 24“, „etwas nach unten scrollen“, „zurück“.
+     - After `→` stands what they see if it works; if the old behaviour is easy to miss, add it: „(vorher: Psalm 25)“.
+     - Name one concrete place, never „ein langer Psalm“ or „ebenso in den anderen Ansichten“. No code, file names or rule numbers.
+     - If it needs a certain device, setting or time of day, say so in step 1. If it can only be seen at a time that is hard to meet, say how else to see it, or that a look at the picture is enough.
+     - Tap through the steps yourself before you hand them in.
    - `Vorher`: the `Abnahme` fails on the reported version or commit, with what you saw. For a new function: how you saw its test fail once, for example without the new code.
-   - `Nachher`: it passes on the commit you name for **each** platform, by its name in `repos`. The commit has to be pushed.
-   - `Abnahme wiederholt`: the device on which you did all its steps in the running app. If you could not do them, the request is not finished: find a way or tell the user, and leave it under **Jetzt**. `Nicht geprüft` is for what goes beyond the `Abnahme`.
-   - `Tests`: only tests you ran, best with the CI run. If a test that existed before fails, find out whether the test or the app is wrong; loosen, skip or delete it only if the user agrees. A test that passes only sometimes is a bug: do not just run it again.
-   - `Prüfen`: 1–3 checks a person can do in a minute, each with what they should see.
-   - Each of these is one line, `Prüfen` apart. Leave out `Regeln` if none applies.
+   - `Geht`: for **each** platform the commit, pushed, and after `auf` the device on which you did all steps of the `Abnahme` in the running app. An iPhone proves nothing for Android. If you could not run it, the request is not finished: find a way or tell the user, and leave it under **Jetzt**. `core` is proven in an app that carries it.
+   - `Nicht geprüft` is for what goes beyond the `Abnahme`; leave it out if there is nothing.
+   - The tests have to be green on `main`; that needs no line. If a test that existed before fails, find out whether the test or the app is wrong; loosen, skip or delete it only if the user agrees. A test that passes only sometimes is a bug: do not just run it again.
 6. If the change is visible, make `svg/<number>-post.svg` as described under "The picture", from two real screenshots with the same device, screen and crop: `Vorher` from the version where the `Abnahme` failed, `Nachher` from the fixed app. `Nachher` shows the state named under `Erwartet`. A new function needs only `Nachher`. Never draw or edit the result, only frame it; the build rejects a post picture without an image.
    - If a pull request already holds a picture with the finished change, save that one as `svg/<number>-post.svg` and make none (step 2 says how to load it). Only if it is a pure drawing, or shows something else than what was built, take one real `Nachher` yourself.
-   - **Zweiter Blick**: give the `Abnahme` and the screenshot to a fresh agent, without your code or your opinion, and ask whether the picture shows what is expected and what else looks wrong. One round: fix what is right about its answer, and write the rest into this line. If you cannot start another agent, compare them yourself and say so there.
-   - Only if nothing is visible, leave the picture out and write `Kein Bild: <reason>` instead of `Zweiter Blick`.
-7. Hand it in with `intake update`; it refuses a `result` that lacks a line, and posts the result and the picture as a comment. Then build the page and give it to the user.
+   - Compare the screenshots with `Erwartet` yourself, and look for what else is wrong.
+   - **Second look, only if the layout changed** (columns, rotation, scrolling, sizes): give the `Abnahme` and the screenshots of all steps to a fresh agent, without your code or your opinion, and ask what does not fit. Fix what is right about its answer; what stays open goes into `Nicht geprüft`. Texts and small fixes need none.
+7. Hand it in with `intake update`; it refuses a `result` that lacks a line or a platform, and posts the result and the picture as a comment. Then build the page and give it to the user.
    - **Not released yet:** only the `result`, without `Testen in` and without a `status`. The request stays under **Jetzt**, marked **Wartet auf Release**, and the brief lists it apart, so that nobody builds it twice.
    - **Released:** the same `result` with `Testen in`, and `"status": "testable"`. `update` asks GitHub whether that version contains the commit. Wait until the build can be installed. A `core` change reaches the user inside the apps: name the app versions that carry it as well.
    - Never ask the user for **Passt** before that. After **Nachbessern**, prove it again: the `Abnahme` missed what the user saw, so add that to its lines first. Take a new screenshot.
