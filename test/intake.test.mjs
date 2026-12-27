@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { spawn, spawnSync } from 'node:child_process';
 import { validate, fromIssue, toBody } from '../intake.mjs';
@@ -226,7 +227,7 @@ test('the picture after the fix is a screenshot and only shown while testing', t
   assert.match(p.run(['build']).stderr, /a\.jpg not found/);
   fs.writeFileSync(path.join(p.dir, 'svg/a.jpg'), 'JPG');
   assert.equal(p.run(['build']).status, 0);
-  const text = nr => Buffer.from(p.page().items[nr - 1].svg.split(',')[1], 'base64').toString();
+  const text = nr => decodeURIComponent(p.page().items[nr - 1].svg.replace('data:image/svg+xml;charset=utf-8,', ''));
   assert.match(text(4), /base64,SlBH/);
   assert.equal(p.page().items[3].post, true);
   assert.match(text(7), /pre/);
@@ -418,6 +419,14 @@ test('the online copy holds the page and gives the decisions back', async t => {
   assert.match(docs.get(name(`feedback/${id(1)}`)).fields.name.stringValue, /Miriam/); // the rest stays
   assert.match((await run('publish')).out, /reporters: 0/);
   assert.match((await run('inbox')).out, /Inbox: 2 new[\s\S]*lobby:00000002/);
+});
+
+test('a page that is too large for the online copy names its largest pictures', t => {
+  const p = project(t, { settings: { ...config(), online: 'lobby-test' } });
+  for (const [nr, size] of [[6, 1e6], [7, 7e6]]) fs.writeFileSync(path.join(p.dir, `svg/${nr}.svg`), `<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,${crypto.randomBytes(size).toString('base64')}"/></svg>`);
+  const r = spawnSync(process.execPath, [path.join(root, 'intake.mjs'), 'publish', p.dir], { encoding: 'utf8', env: { ...process.env, FAKE_GH: path.join(p.dir, 'db.json'), FIRESTORE_EMULATOR_HOST: '127.0.0.1:1', PATH: `${p.dir}/bin${path.delimiter}${process.env.PATH}` } });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /too large for the online copy: 8\.\d MB compressed, at most 7\.2\.[^\n]*The largest: #7 \(7\.0 MB\), #6 \(1\.0 MB\)/);
 });
 
 test('the online copy needs a project', t => {
@@ -728,6 +737,23 @@ test('a verified fix waits for its release and is not built twice', t => {
   assert.match(p.run(['update', '-'], [{ id: '#7', result: 'Geändert: noch etwas.' }]).stderr, /"Geht: …"/); // the proof cannot be swapped out later
 });
 
+test('the page names the version to test in, only where there is something to test', t => {
+  const p = project(t);
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] } }));
+  assert.equal(p.run(['update', '-'], [{ id: '#7', status: 'testable', result: proof({ 'Testen in': 'iOS 1.3.0 (Build 118, TestFlight), web 1.3.0' }) }]).status, 0);
+  p.run(['build']);
+  const testIn = n => p.page().items[n - 1].testIn;
+  assert.equal(testIn(7), 'iOS 1.3.0 (Build 118, TestFlight), web 1.3.0');
+  assert.equal(testIn(5), undefined);
+  // Somebody took the line out on GitHub: the page says that the version is missing.
+  p.change(d => { d.issues[3].body = d.issues[3].body.replace(/Testen in: .*?\\n/, ''); });
+  p.run(['build']);
+  assert.equal(testIn(4), '');
+  p.run(['apply', '-'], paste({ '#7': { from: 'testable', status: 'done', choice: item(7).options[0] } }));
+  p.run(['build']);
+  assert.equal(testIn(7), undefined);
+});
+
 test('a fix prepared on a draft pull request is not verified by the decision', t => {
   const p = project(t);
   p.run(['apply', '-'], paste({ '#7': { from: 'new', urgent: true } }));
@@ -786,6 +812,38 @@ test('every screenshot reaches its issue', t => {
   assert.equal(p.item(7).status, 'new');
   assert.equal(loose(), undefined);
   assert.match(post([ipad]).stderr, /ipad\.jpg is in the issue already/);
+  // The page shows them as well. A picture that is only on another computer is named.
+  const src = `data:image/jpeg;base64,${jpg.toString('base64')}`;
+  assert.deepEqual(p.page().items[6].pictures, [{ text: 'iPad | groß', src }, { text: 'iPhone quer', src }]);
+  assert.equal(p.page().items[4].pictures, undefined);
+  fs.rmSync(file('quer.jpg'));
+  p.run(['build']);
+  assert.deepEqual(p.page().items[6].pictures[1], { text: 'iPhone quer' });
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'rejected' } }));
+  p.run(['build']);
+  assert.equal(p.page().items[6].pictures, undefined);
+});
+
+test('the pictures of a report belong into its issue', t => {
+  const p = project(t);
+  const loose = () => p.run(['build']).stderr.match(/CHECK (.*): screenshots in no issue/)?.[1];
+  for (const name of ['lobby-0a1b2c3d-1.jpg', 'lobby-0a1b2c3d-2.jpg', 'lobby-99999999-1.jpg']) fs.writeFileSync(path.join(p.dir, 'svg', name), Buffer.from([0xff, 0xd8, 0xff, 1]));
+  assert.equal(loose(), undefined); // no issue holds the reports yet
+  p.change(d => { d.issues[6].body = `Gemeldet von: Miriam L. · Lobby (lobby:0a1b2c3d-0000-4000-8000-000000000000)\n\n${d.issues[6].body}`; });
+  assert.equal(loose(), 'lobby-0a1b2c3d-1.jpg, lobby-0a1b2c3d-2.jpg');
+  assert.equal(p.run(['update', '-'], [{ id: '#7', screenshots: [{ file: 'lobby-0a1b2c3d-1.jpg', text: 'Aus der Meldung' }] }]).status, 0);
+  assert.equal(loose(), 'lobby-0a1b2c3d-2.jpg');
+});
+
+test('large photos are made smaller for the page', { skip: process.platform !== 'darwin' && 'needs sips' }, t => {
+  const p = project(t);
+  const file = path.join(p.dir, 'svg', 'foto.jpg'), png = path.join(p.dir, 'foto.png');
+  const wide = data => { const f = path.join(p.dir, 'x.jpg'); fs.writeFileSync(f, data); return Number(spawnSync('sips', ['-g', 'pixelWidth', f], { encoding: 'utf8' }).stdout.match(/pixelWidth: (\d+)/)[1]); };
+  fs.writeFileSync(png, spawnSync('rsvg-convert', ['-w', '1200'], { input: '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="16"><rect width="6" height="9"/></svg>' }).stdout);
+  spawnSync('sips', ['-s', 'format', 'jpeg', png, '--out', file]);
+  assert.equal(p.run(['update', '-'], [{ id: '#7', screenshots: [{ file: 'foto.jpg', text: 'Buchseite' }] }]).status, 0);
+  p.run(['build']);
+  assert.deepEqual([wide(fs.readFileSync(file)), wide(Buffer.from(p.page().items[6].pictures[0].src.split(',')[1], 'base64'))], [1200, 800]);
 });
 
 test('a picture the reporter brought along is not uploaded a second time', t => {
@@ -813,4 +871,141 @@ test('a proof picture made after the result is missed, and notes outside the bri
   assert.match(p.run(['build']).stderr, /CHECK #7: the picture after the fix is not on GitHub: [^\n]*"result"/);
   assert.equal(p.run(['update', '-'], [{ id: '#7', result: proof({ 'Testen in': undefined, 'Nicht geprüft': 'iPhone' }) }]).status, 0);
   assert.doesNotMatch(p.run(['build']).stderr, /picture after the fix/);
+});
+
+const ask = { blocked: 'owner', question: 'Wie groß?', options: ['Klein', 'Groß'] };
+const today = new Date().toISOString().slice(0, 10);
+
+test('only one agent takes a request, and giving it back frees it', t => {
+  const p = project(t);
+  assert.match(p.run(['take', '7', 'Widget']).stderr, /#7 is "new", not decided to be done now/);
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] }, '#6': { from: 'new', status: 'now' } }));
+  const claims = nr => (p.issue(nr).comments ?? []).filter(c => /Übernommen/.test(c.body)).map(c => c.body);
+  const body = p.issue(7).body;
+
+  assert.equal(p.run(['take', '#7', 'Widget']).status, 0);
+  assert.match(p.run(['take', '7', 'Widget']).stdout, /yours already/);
+  const second = p.run(['take', '7', 'Suche']);
+  assert.equal(second.status, 2);
+  assert.match(second.stderr, /TAKEN #7: "Widget" works on it since/);
+  assert.deepEqual(claims(7), ['**Übernommen: Widget**']);
+  assert.equal(p.issue(7).body, body);
+  const brief = p.run(['brief']).stdout;
+  assert.match(brief, /## Taken \(1\)[^\n]*\n\nTaken by "Widget" since [\d-]+\n### #7[\s\S]*## Implement now \(1\)\n\n### #6/);
+  p.run(['build']);
+  assert.equal(p.page().items[6].taken.by, 'Widget');
+  assert.equal(p.page().items[6].comments.length, 1); // the claim is not shown as a comment
+
+  assert.match(p.run(['take', '7', '--release']).stdout, /gave back #7/);
+  assert.match(p.run(['take', '7', '--release']).stdout, /free already/);
+  assert.match(p.run(['brief']).stdout, /## Taken \(0\)[\s\S]*## Implement now \(2\)/);
+
+  // At the same moment: the other comment is a little earlier.
+  p.change(d => { d.rival = { author: { login: 'bot' }, viewerDidAuthor: true, createdAt: '2026-12-22T09:00:00Z', body: '**Übernommen: Schneller**' }; });
+  assert.equal(p.run(['take', '7', 'Langsamer']).status, 2);
+  assert.deepEqual(claims(7), ['**Übernommen: Schneller**']);
+
+  // Somebody deleted the comment by hand in the meantime.
+  p.run(['take', '7', '--release']);
+  p.run(['take', '7', 'Widget']);
+  p.change(d => { d.gone = true; });
+  assert.match(p.run(['take', '7', '--release']).stdout, /gave back #7/);
+  p.change(d => { d.gone = 'denied'; });
+  assert.match(p.run(['take', '7', '--release']).stderr, /could not be deleted: gh: Forbidden/);
+
+  for (const bad of ['x', 'a\nb', 'a**b', 'm@example.org']) assert.match(p.run(['take', '6', bad]).stderr, /the name must be short/);
+  assert.match(p.run(['take', 'sechs', 'Suche']).stderr, /not the number/);
+  assert.equal(p.run(['take', '6']).status, 1);
+});
+
+test('handing in and a new decision give the request back', t => {
+  const p = project(t);
+  const taken = () => (p.issue(7).comments ?? []).some(c => /Übernommen/.test(c.body));
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] } }));
+  p.run(['take', '7', 'Widget']);
+  assert.equal(p.run(['update', '-'], [{ id: '#7', title: 'Neuer Titel' }]).status, 0);
+  assert.ok(taken());
+  assert.equal(p.run(['update', '-'], [{ id: '#7', result: proof({ 'Testen in': undefined }) }]).status, 0);
+  assert.ok(!taken());
+  assert.match(p.run(['take', '7', 'Widget']).stderr, /waits for a release/);
+  p.run(['apply', '-'], paste({ '#7': { from: 'now', status: 'now', note: 'Noch einmal' } }));
+  assert.equal(p.run(['take', '7', 'Widget']).status, 0);
+  p.run(['apply', '-'], paste({ '#7': { from: 'now', status: 'later' } }));
+  assert.ok(!taken());
+});
+
+test('a question during the work waits for the user, and the first decision survives the answer', t => {
+  const p = project(t);
+  const first = item(7).options[0];
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: first, note: 'Nur\niPhone' } }));
+  p.run(['take', '7', 'Widget']);
+  assert.match(p.run(['update', '-'], [{ id: '#7', blocked: 'owner' }]).stderr, /answered this one/);
+  assert.equal(p.run(['update', '-'], [{ id: '#7', ...ask, desc: `Angefangen: Branch feat/7\n\n${p.item(7).desc}` }]).status, 0);
+  const it = p.item(7);
+  assert.deepEqual([it.status, it.blocked, it.choice, it.note, it.proposal, it.reason], ['now', { waitsFor: 'owner', since: today }, undefined, undefined, undefined, undefined]);
+  assert.ok(it.desc.startsWith(`Entschieden: ${first} · Nur iPhone\nAngefangen: Branch feat/7\n\n`), it.desc);
+  assert.ok(!p.issue(7).comments.some(c => /Übernommen/.test(c.body)));
+  assert.match(p.run(['take', '7', 'Suche']).stderr, /waits for the user/);
+  const waiting = p.run(['brief']).stdout;
+  assert.match(waiting, /## Blocked, do not start \(1\)\n\n- #7 [^\n]*waits for the user: Wie groß\? · since/);
+  assert.match(waiting, /## Implement now \(0\)/);
+
+  assert.match(p.run(['update', '-'], [{ id: '#7', blocked: null }]).stderr, /only the user ends this/);
+  assert.match(p.run(['update', '-'], [{ id: '#7', desc: item(7).desc }]).stderr, /"Entschieden: …" is the user's decision/);
+  // Decided on a page that did not show the question yet.
+  assert.match(p.run(['apply', '-'], paste({ '#7': { from: 'now', status: 'now', note: 'Los' } })).stderr, /SKIPPED #7: it waits for owner[^\n]*add "blocked": "owner"/);
+  // "Eilig" alone answers nothing.
+  p.run(['apply', '-'], paste({ '#7': { from: 'now', urgent: true } }));
+  assert.match(p.run(['brief']).stdout, /## Fast lane \(0\)[\s\S]*## Blocked, do not start \(1\)/);
+  p.run(['apply', '-'], paste({ '#7': { from: 'now', urgent: false } }));
+
+  assert.equal(p.run(['apply', '-'], paste({ '#7': { from: 'now', status: 'now', choice: 'Groß', blocked: 'owner' } })).status, 0);
+  assert.equal(p.item(7).blocked, undefined);
+  assert.match(p.run(['brief']).stdout, /## Implement now \(1\)\n\n### #7[\s\S]*> Entschieden: [^\n]*Nur iPhone\n> Angefangen: Branch feat\/7[\s\S]*Decided: Groß/);
+  p.run(['update', '-'], [{ id: '#7', result: proof({ 'Testen in': undefined }) }]);
+  assert.match(p.item(7).desc, /^Entschieden: /);
+  assert.doesNotMatch(p.item(7).desc, /Angefangen/);
+});
+
+test('a request can wait for a person or another request, also undecided', t => {
+  const p = project(t);
+  const block = (id, blocked) => p.run(['update', '-'], [{ id, blocked }]);
+  assert.match(block('#7', 'owner').stderr, /is undecided, so its question goes to the user already/);
+  assert.match(block('#3', 'Rabbiner').stderr, /only what is undecided or planned/);
+  for (const bad of ['#5', '#99']) assert.match(block('#5', bad).stderr, /not another issue here/);
+  assert.match(block('#5', { waitsFor: 'x' }).stderr, /"blocked" must be "owner"/);
+  assert.equal(block('#5', 'Rabbiner').status, 0);
+  assert.equal(block('#7', '#6').status, 0);
+  assert.match(p.run(['brief']).stdout, /- #5 [^\n]*waits for Rabbiner · since [^\n]*\n- #7 [^\n]*waits for #6 \(new\) · since/);
+  assert.equal(p.run(['apply', '-'], paste({ '#5': { from: 'new', status: 'next', choice: item(5).options[0], blocked: 'Rabbiner' } })).status, 0); // decided in one step
+  assert.deepEqual([p.item(5).status, p.item(5).blocked], ['next', undefined]);
+  p.change(d => { Object.assign(d.issues.find(i => i.number === 6), { state: 'CLOSED', stateReason: 'COMPLETED' }); });
+  assert.match(p.run(['brief']).stdout, /waits for #6 \(done\)[^\n]*#6 is finished: clear it/);
+  assert.equal(block('#7', null).status, 0);
+  assert.equal(p.item(7).blocked, undefined);
+});
+
+test('started requests come first, and an empty list asks about the next ones', t => {
+  const p = project(t);
+  p.run(['apply', '-'], paste({ '#8': { from: 'new', status: 'now' }, '#6': { from: 'new', status: 'now' }, '#5': { from: 'new', status: 'next', choice: item(5).options[0] } }));
+  assert.match(p.run(['brief']).stdout, /## Implement now \(2\)\n\n### #8/); // a rule
+  assert.doesNotMatch(p.run(['brief']).stdout, /Nothing is left/);
+  p.run(['update', '-'], [{ id: '#6', desc: `Angefangen: Branch feat/6\n\n${p.item(6).desc}` }]);
+  assert.match(p.run(['brief']).stdout, /## Implement now \(2\)\n\n### #6/);
+  for (const nr of [6, 8]) p.run(['take', String(nr), 'Suche']);
+  assert.match(p.run(['brief']).stdout, /Nothing is left to implement\. Ask the user once whether to start with #5, and name first what waits for them: 0 questions, 2 undecided, 1 to test\./);
+});
+
+test('a merged pull request without a result is reported', t => {
+  const p = project(t);
+  const pr = (number, body, state = 'MERGED') => ({ number, title: 'Fix', url: `https://github.com/beispiel/siddur-ios/pull/${number}`, state, body, comments: { nodes: [] }, reviews: { nodes: [] } });
+  p.change(d => { d.pulls = { 'beispiel/siddur-ios': [pr(20, 'Zeigt den Namen.\n\nRefs beispiel/siddur-core#7, beispiel/siddur-core#5'), pr(21, 'Noch offen: beispiel/siddur-core#6'), pr(22, 'Refs beispiel/siddur-core#9', 'OPEN')] }; });
+  assert.doesNotMatch(p.run(['build']).stderr, /merged in/); // nothing is decided yet
+  p.run(['apply', '-'], paste(Object.fromEntries([5, 6, 7, 9].map(n => [`#${n}`, { from: 'new', status: 'now', ...(item(n).options && { choice: item(n).options[0] }) }]))));
+  const found = () => [...p.run(['build']).stderr.matchAll(/CHECK (#\d+): merged in (\S+),/g)].map(m => `${m[1]} ${m[2]}`);
+  assert.deepEqual(found(), ['#5 siddur-ios#20', '#7 siddur-ios#20']);
+  p.run(['take', '5', 'Widget']);
+  assert.deepEqual(found(), ['#7 siddur-ios#20']);
+  p.change(d => { d.issues[6].comments.push({ author: { login: 'bot' }, viewerDidAuthor: true, createdAt: '2026-12-23T09:00:00Z', body: '**Entscheidung: Nachbessern**' }); });
+  assert.deepEqual(found(), []);
 });

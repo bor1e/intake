@@ -12,6 +12,6 @@ Intake organises the GitHub issues of the Siddur apps (web, core, iOS, Android):
   3. Node or the browser already does it: use that.
   4. Otherwise write the least code that works.
 - Raise the version in `package.json` with every change to `intake.mjs`, `template.html` or `skills/`: major if existing data or commands stop working, minor for a feature, patch for a fix. A push to `main` runs the tests and tags that version.
-- No dependencies. No new status or field unless an existing one goes.
+- No dependencies. No new status or field unless an existing one goes. The user agreed to one exception, `blocked`, on 27 December 2026.
 - Never cut input validation, escaping, or the check for stale decisions.
 - This repository is public. Example data is invented; never copy real requests into it.

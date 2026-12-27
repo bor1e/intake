@@ -11,6 +11,7 @@ Every request is one GitHub issue in the repository named as `repo` in `docs/int
 
 - The issue text is the description. At its end stands one block that starts with ```` ```intake ```` and holds source, question, options, choice, note and result as JSON.
 - Labels hold the type, the platforms and the status (`intake:look`, `intake:discuss`, `intake:now`, `intake:next`, `intake:later`, `intake:testable`); `intake:urgent` marks the fast lane. No status label means undecided. Closed as completed means done, closed as not planned means rejected.
+- Two marks lie on top of the status: a comment **Übernommen: <name>** means that an agent works on it, `blocked` in the block means that it cannot go on. See "Several agents at once" and "When you cannot go on" in step 5.
 - `docs/intake/svg/<number>.svg`: one optional picture per issue, `svg/<number>-post.svg` the one after the fix.
   The folder stays out of Git; the issue holds the uploaded copy. Without the local file the page shows no picture.
 - `docs/intake/intake.html`: the generated page. Do not commit or edit it.
@@ -63,7 +64,7 @@ Read the source the user names: pasted text, screenshots, the TestFlight feedbac
   - Quote the user's words, not those of the AI. Take the platform from the place sent along; if it is missing, find it out from the picture or the code.
   - `Marked` lists the buttons the reporter tapped: `bug` and `request` are the `type`, unless it is about wording, then it stays `text`; the others are in the table "Words that say what should happen" below. If marks and words contradict each other, ask.
   - `Area` says which text is meant: `labels` are the names and menus of the app (home screen, tabs, Smanim, settings, widget), `prayer` is the text in the reader. Check it in the code: a label is mostly written in `ios` and `android`, the names of the prayers and the prayer text come from `core`. If the `Area` is missing, find out which one is meant before you write options.
-  - The pictures are in `svg/` as `lobby-….jpg`. Place them into the SVG like any screenshot. `PRIVATE` and `HALACHA` are warnings: crop first, and never recommend an answer.
+  - The pictures are in `svg/` as `lobby-….jpg`. **Every one belongs into the issue**, so that the user finds their own pictures again: place it into the SVG like any screenshot, or add it with `screenshots` (step 2). A drawing about them does not replace them. `PRIVATE` and `HALACHA` are warnings: crop first, in the same file, and never recommend an answer.
   - Spam or an empty report: tell the user, and after they agree add `lobby:<id>` to `known` in `intake.json`.
 - One request per issue. Split feedback that contains two; both keep the same `source`, each gets the screenshot it is about, and each names the other (`Gehört zu #25`).
 - `type` is `bug`, `request` or `text` (wording, niqqud, transliteration). `rule` is for step 3.
@@ -131,7 +132,7 @@ For each new request, first read the general rules (`FS-00.x`), then the code. T
 - Otherwise, if the change is visible, make an SVG **before** the decision that shows today and the proposal; see "The picture" below.
 - Save the SVG in `docs/intake/svg/` under a name of its own and give that name as `picture`. `add` and `update` upload it as a PNG into the issue and rename the file to `<number>.svg`.
 - A screenshot the user sends belongs into the issue: always pass it as `picture`, never only save it in the folder. `build` prints a `CHECK` line for each picture that is missing on GitHub; fix it at once.
-- Every other screenshot you make goes into the issue as well, for example a second device or a state that explains the problem. It becomes a comment:
+- Every other screenshot you make goes into the issue as well, for example a second device or a state that explains the problem. It becomes a comment, and the page shows it below the main picture:
 
   ```json
   [{ "id": "#7", "screenshots": [{ "file": "namen-ipad.jpg", "text": "iPad, größte Schrift" }] }]
@@ -264,10 +265,49 @@ The user pastes the copied decisions into the chat. Save them to a file and run 
 
 In a public discussion `apply` thanks and mentions the people by itself. Post nothing else there.
 
+### Several agents at once
+
+Others may work on the same list. **Take a request before you start on it**, also for a closer look or the fast lane:
+
+```sh
+intake take 7 "Widget"        # the name of your session, short and yours alone
+intake take 7 --release       # give it back without a result
+```
+
+- If it prints `TAKEN`, leave the request alone and take the next one. Take requests that belong together one after the other, before you start.
+- What stands under **Taken** in the brief is yours only if the name is yours.
+- Handing in a fix, asking a question (below) and every decision that moves it give it back by themselves.
+- If a request looks forgotten, tell the user since when it is taken; only they decide that somebody else continues. There may be work that nobody has pushed.
+- Look at the request again before you push: if the user has put it off or declined it, stop and leave the branch as it is.
+- With an `online` page, run `intake publish` after you took something, after a question for the user, and at the end. Otherwise the user sees an old state.
+
+### When you cannot go on
+
+Do not wait in the chat, and do not guess. Push your work to its branch, note the branch as the first line of `desc`, and say what the request waits for:
+
+```json
+[{ "id": "#7", "blocked": "owner", "question": "Wie soll ein Treffer aussehen?", "options": ["…", "…"], "proposal": 1, "reason": "…",
+   "desc": "Angefangen: Branch feat/7-treffer\n\n…the text as it was…" }]
+```
+
+| `blocked` | When | How it ends |
+|---|---|---|
+| `"owner"` | you need a decision by the user: one new question with 2–4 options | the user decides again |
+| `"Rabbiner"`, or another person | somebody outside has to answer; also for undecided requests | the user writes the answer and decides |
+| `"#33"` | another request has to be finished first | when #33 is finished, clear it with `"blocked": null`; the brief says so |
+
+- Recommend something in matters of taste. Never recommend or guess where the answer is a fact or halacha.
+- `update` moves the earlier choice and note into a line `Entschieden: …` in `desc`. Keep that line: it still counts. `Angefangen` goes by itself when you hand in the fix.
+- Then take the next request. After the answer it stands at the top of **Implement now**, for you or anybody else: continue on the branch it names.
+- **Not a reason to stop:** a technical problem, such as a failing test; something the request, the rules or the feature set already answer; a detail that is easy to change later. Take your recommendation there and say so in the `result`.
+- When asked for the questions to the rabbi, collect all open ones into one message, without names, e-mail addresses and private screenshots. The user sends it.
+
+### Work through the brief
+
 Do the **Fast lane** before these replies if it holds anything. Then work through the rest of the brief:
 
 1. Do the items under **Refine** (step 2) and rebuild the page.
-2. Read the general rules, then implement the items under **Implement now**, in the repositories named there. Repeat the `Abnahme` first and see it fail; if that is visible, take the `Vorher` screenshot now. Then write it as a test that fails, for a new function too. Test what the user sees in the running app; a unit test of a helper is no replacement. Follow the decision and the note, not your own earlier proposal. If an item says `STILL OPEN`, ask first.
+2. Read the general rules, then implement the items under **Implement now**, in the repositories named there. Repeat the `Abnahme` first and see it fail; if that is visible, take the `Vorher` screenshot now. Then write it as a test that fails, for a new function too. Test what the user sees in the running app; a unit test of a helper is no replacement. Follow the decision and the note, not your own earlier proposal, and the lines `Entschieden: …` in the text. If an item says `STILL OPEN`, block it with that question instead of building.
    **If a pull request for it exists, continue that one instead of building it again.** Look once more, it may be newer than the issue text. It gets the same checks as your own work: does it do what the user chose, with the note, on every platform, and does the `Abnahme` pass?
    - Add what is missing as new commits on its branch. Never rewrite or force-push the commits of others, and change `Closes` to `Refs` in its text. If you cannot push there, or its author is still working on it, start your branch from it and name it in your pull request.
    - If the user chose another way, tell them before you build your own. Close the pull request of somebody else only after they agree.
@@ -302,8 +342,10 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
    - Compare the screenshots with `Erwartet` yourself, and look for what else is wrong.
    - **Second look, only if the layout changed** (columns, rotation, scrolling, sizes): give the `Abnahme` and the screenshots of all steps to a fresh agent, without your code or your opinion, and ask what does not fit. Fix what is right about its answer; what stays open goes into `Nicht geprüft`. Texts and small fixes need none.
 8. Hand it in with `intake update`; it refuses a `result` that lacks a line or a platform, or a commit that was not part of a passed `intake check`, and posts the result and the picture as a comment. Then build the page and give it to the user.
-   - **Not released yet:** only the `result`, without `Testen in` and without a `status`. The request stays under **Jetzt**, marked **Wartet auf Release**, and the brief lists it apart, so that nobody builds it twice.
+   - **Not released yet:** only the `result`, without `Testen in` and without a `status`. The request stands under **Geplant**, **Wartet auf Release**, and the brief lists it apart, so that nobody builds it twice.
    - **Released:** the same `result` with `Testen in`, and `"status": "testable"`. `update` asks GitHub whether that version contains the commit. Wait until the build can be installed. A `core` change reaches the user inside the apps: name the app versions that carry it as well.
    - Never ask the user for **Passt** before that. After **Nachbessern**, prove it again: the `Abnahme` missed what the user saw, so add that to its lines first. Take a new screenshot.
 
-Do not start anything under **Next** or **In discussion**.
+If `build` or `brief` prints `CHECK #7: merged in …`, somebody built it and did not hand it in. Look whether it is finished, then prove it and hand it in instead of building it again.
+
+Do not start anything under **Blocked**, **Next** or **In discussion**. When nothing is left under **Implement now**, ask the user once whether to go on with the first one under **Next**, and name first what waits for them; the brief has the numbers. Their yes is the decision **Jetzt** for that request: write it with `intake apply` before you take it.

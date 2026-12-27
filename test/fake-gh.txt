@@ -17,6 +17,14 @@ const text = () => {
   return body;
 };
 if (group === 'api') {
+  const gone = cmd.match(/^repos\/beispiel\/siddur-core\/issues\/comments\/(\d+)$/);
+  if (gone && all('--method')[0] === 'DELETE') {
+    if (db.gone) { console.error(db.gone === true ? 'gh: Not Found (HTTP 404)' : 'gh: Forbidden (HTTP 403)'); process.exit(1); }
+    for (const i of db.issues) i.comments = (i.comments ?? []).filter(c => !c.url?.endsWith(`-${gone[1]}`));
+    db.writes = (db.writes ?? 0) + 1;
+    fs.writeFileSync(file, JSON.stringify(db));
+    process.exit(0);
+  }
   // Which commits a release contains: { "owner/name": { "v1.3.0": ["4f1c2ab"] } }
   const compare = cmd.match(/^repos\/(.+)\/compare\/(\w+)\.\.\.(.+)$/);
   if (compare) {
@@ -49,9 +57,17 @@ const run = {
   },
   'issue close': () => { issue.state = 'CLOSED'; issue.stateReason = all('--reason')[0] === 'completed' ? 'COMPLETED' : 'NOT_PLANNED'; },
   'issue reopen': () => { issue.state = 'OPEN'; issue.stateReason = 'REOPENED'; },
-  'issue comment': () => (issue.comments ??= []).push({ author: { login: 'bot' }, viewerDidAuthor: true, createdAt: db.now ?? '2026-12-22T09:00:00Z', body: text() })
+  'issue view': () => console.log(JSON.stringify(issue)),
+  'issue comment': () => {
+    db.last ??= 100;
+    // "rival": another agent takes the request at the same moment, just before this one.
+    if (db.rival) { issue.comments = [...issue.comments ?? [], { ...db.rival, url: `${issue.url}#issuecomment-${++db.last}` }]; delete db.rival; }
+    const url = `${issue.url}#issuecomment-${++db.last}`;
+    (issue.comments ??= []).push({ author: { login: 'bot' }, viewerDidAuthor: true, createdAt: db.now ?? '2026-12-22T09:00:00Z', url, body: text() });
+    console.log(url);
+  }
 }[`${group} ${cmd}`];
 if (!run) { console.error(`unexpected: gh ${group} ${cmd}`); process.exit(1); }
 run();
-if (cmd !== 'list') db.writes = (db.writes ?? 0) + 1;
+if (!['list', 'view'].includes(cmd)) db.writes = (db.writes ?? 0) + 1;
 fs.writeFileSync(file, JSON.stringify(db));

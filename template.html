@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Intake</title>
 <style>
-:root{color-scheme:light dark;
+:root{color-scheme:light dark;--safe:env(safe-area-inset-bottom);
   --bg:light-dark(#f6f7f9,#12151b);--card:light-dark(#fff,#1b1f27);--soft:light-dark(#eef1f5,#262b35);
   --ink:light-dark(#141923,#e8ebf0);--dim:light-dark(#5b6475,#9aa3b2);--line:light-dark(#dde2ea,#323844);
   --pri:light-dark(#1d4ed8,#8fb0ff);--on-pri:light-dark(#fff,#10141c);--ok:light-dark(#0f6f43,#6fd3a0);--bad:light-dark(#a3231d,#ff9b93)}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+body{margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--pri);outline-offset:2px}
@@ -27,6 +27,7 @@ summary::-webkit-details-marker{display:none}
 summary b{font-weight:600;overflow-wrap:anywhere}
 summary small,.dim{color:var(--dim);font-size:13px}
 summary small{grid-column:1}
+summary .build{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
 .badge{grid-row:1/3;grid-column:2;font-size:13px;font-weight:600;border-radius:99px;padding:2px 10px;background:var(--soft);white-space:nowrap}
 .badge.set{background:var(--pri);color:var(--on-pri)}
 .body{padding:2px 16px 16px;border-top:1px solid var(--line)}
@@ -45,6 +46,9 @@ summary small{grid-column:1}
 .result b{display:block;margin-bottom:4px}
 figure{margin:12px 0}
 figure .pic{margin:0 0 4px}
+.more{display:flex;gap:12px;overflow-x:auto;margin:12px 0;padding-bottom:4px}
+.more figure{flex:0 0 min(200px,60%);margin:0}
+.more .pic{width:100%}
 fieldset{min-width:0;border:0;padding:0;margin:14px 0}
 legend{font-weight:600;padding:0;margin-bottom:6px}
 .opt{display:flex;gap:10px;align-items:baseline;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px;cursor:pointer}
@@ -58,8 +62,11 @@ textarea{display:block;width:100%;min-height:64px;resize:vertical;margin:4px 0 1
 .acts button:hover,.ack button:hover,.bar button:hover{border-color:var(--ink)}
 .acts button[aria-pressed=true],.ack button[aria-pressed=true],.bar .go{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
 .hint{color:var(--bad);font-size:13px;min-height:20px;margin:6px 0 0}
+.group{font-size:14px;color:var(--dim);margin:20px 2px 8px}
 .empty{text-align:center;color:var(--dim);padding:48px 0}
-.bar{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:10px 18px;display:flex;gap:10px;justify-content:center;align-items:center}
+/* Installed on a phone: nothing under the home bar */
+body::after{content:"";position:fixed;inset:auto 0 0;height:var(--safe);background:var(--bg)}
+.bar{position:fixed;z-index:1;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:10px 18px calc(10px + var(--safe));display:flex;gap:10px;justify-content:center;align-items:center}
 .bar[hidden]{display:none}
 dialog{width:min(640px,92vw);border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
 dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
@@ -85,13 +92,13 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
   summary{scroll-margin-top:8px;padding:12px}
   .body{padding:2px 12px 12px}
   .opt{padding:12px}
-  .acts{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 -12px;padding:8px 12px;background:var(--card);border-top:1px solid var(--line)}
+  .acts{position:sticky;bottom:var(--safe);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 -12px;padding:8px 12px;background:var(--card);border-top:1px solid var(--line)}
   .acts button{padding:0 2px;min-height:44px;font-size:12px;line-height:1.2}
   .acts button:last-child:nth-child(4n+3),.acts:has(:nth-child(2):last-child) button{grid-column:span 2}
   .acts button:last-child:nth-child(4n+6){grid-column:span 3}
-  body:has(.bar:not([hidden])) .acts{bottom:64px}
+  body:has(.bar:not([hidden])) .acts{bottom:calc(64px + var(--safe))}
   .ack button{min-height:44px}
-  .bar{padding:10px;min-height:64px;font-size:14px}
+  .bar{padding:10px 10px calc(10px + var(--safe));min-height:calc(64px + var(--safe));font-size:14px}
   .bar{gap:8px}
   .bar button{font-size:13px;padding:7px 9px;white-space:nowrap}
 }
@@ -110,26 +117,36 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
 'use strict';
 const DATA = JSON.parse(document.getElementById('data').textContent);
 const t = {
-  tabs: { undecided: 'Offen', discuss: 'In Diskussion', test: 'Zu testen', planned: 'Geplant', later: 'Später', closed: 'Erledigt' },
-  status: { new: 'Offen', look: 'Varianten in Arbeit', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
+  tabs: { undecided: 'Offen', blocked: 'Blockiert', test: 'Zu testen', discuss: 'In Diskussion', planned: 'Geplant', later: 'Später', closed: 'Abgeschlossen' },
+  groups: { doing: 'In Bearbeitung', release: 'Wartet auf Release', now: 'Jetzt', next: 'Als Nächstes' },
+  status: { new: 'Offen', look: 'Varianten', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
   act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', look: 'Genauer ansehen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern', read: 'Gelesen' },
   readHint: 'Nichts zu tun, Status bleibt.', readNote: 'Eine Notiz gehört zu einer Entscheidung. Bitte einen der Knöpfe unten wählen.',
-  urgent: 'Eilig', notUrgent: 'Nicht mehr eilig', prepared: 'Lösung vorbereitet, noch nicht übernommen', verified: 'Geprüft, wartet auf Release', waits: 'Wartet auf Release',
+  urgent: 'Eilig', notUrgent: 'Nicht mehr eilig', prepared: 'Lösung vorbereitet, noch nicht übernommen', verified: 'Geprüft, wartet auf Release', waits: 'Wartet auf Release', testIn: 'Testen in:', noVersion: 'Version fehlt', onGithub: 'Bild auf GitHub ansehen',
+  question: 'Frage an dich', questions: n => n === 1 ? '1 Frage an dich' : `${n} Fragen an dich`, waitsFor: w => `Wartet auf: ${w}`, blocked: d => `blockiert seit ${d}`, taken: (by, d) => `„${by}“ seit ${d}`, started: 'angefangen',
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
   search: 'Suchen', issue: 'Issue', discussion: 'Öffentliche Diskussion', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, newComment: 'Neuer Kommentar', unread: n => n === 1 ? '1 mit neuen Kommentaren' : `${n} mit neuen Kommentaren`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen', variant: 'Variante',
   result: 'Umgesetzt, bitte prüfen', resultDone: 'Umgesetzt', post: 'Bild nach der Umsetzung', pre: 'Bild von vor der Umsetzung',
   none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
   count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
   manual: 'Diesen Text in den Agent-Chat kopieren:', discard: 'Verwerfen', sure: 'Alle Entscheidungen auf dieser Seite verwerfen?',
-  saved: 'online gespeichert', saving: 'wird gespeichert …', failed: 'NICHT gespeichert, bitte Verbindung prüfen',
+  saved: 'vorgemerkt', saving: 'wird gespeichert …', failed: 'NICHT gespeichert, bitte Verbindung prüfen',
   lead: 'Diese Entscheidungen mit `intake apply` übernehmen, dann dem ausgegebenen Brief folgen.'
 };
-const TABS = { undecided: ['new'], discuss: ['discuss'], test: ['testable'], planned: ['look', 'now', 'next'], later: ['later'], closed: ['done', 'rejected'] };
+const TABS = { undecided: ['new'], blocked: [], test: ['testable'], discuss: ['discuss'], planned: ['look', 'now', 'next'], later: ['later'], closed: ['done', 'rejected'] };
+// The tabs that need the user count only what is still to be decided.
+const YOURS = ['undecided', 'blocked', 'test'];
 // action -> resulting status; refine and rework only make sense with a note
 const RESULT = { now: 'now', next: 'next', later: 'later', rejected: 'rejected', look: 'look', discuss: 'discuss', refine: 'new', done: 'done', rework: 'now' };
 // A comment newer than the decision brings a request back to the user. A discussion is meant to get comments: it stays in its tab, which counts the unread ones.
 const hasNews = it => (it.comments ?? []).some(c => c.isNew);
-const inTab = (it, k) => TABS[k].includes(it.status) || (k === 'undecided' && it.status !== 'discuss' && hasNews(it));
+// Blocked lies on top of the decision: "owner" is a question to the user, everything else is a person or another request.
+const isBlocked = it => !!it.blocked && ['new', 'now', 'next'].includes(it.status);
+const isQuestion = it => isBlocked(it) && it.blocked.waitsFor === 'owner';
+const inTab = (it, k) => (k === 'blocked' ? isBlocked(it) : TABS[k].includes(it.status) && !isBlocked(it)) || (k === 'undecided' && it.status !== 'discuss' && hasNews(it));
+const GROUPS = Object.keys(t.groups);
+const group = it => it.taken ? 'doing' : it.verified ? 'release' : it.status === 'next' ? 'next' : 'now';
+const isStarted = it => /^Angefangen:[ \t]*\S/m.test(it.desc);
 const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', ...['look', 'discuss'].filter(a => a !== it.status), 'refine'];
 
 // A line in the text: "Roadmap: v2". It says what a request is meant for, not whether it is decided.
@@ -149,7 +166,7 @@ const byId = Object.fromEntries(DATA.items.map(i => [i.id, i]));
 // The online copy (window.intakeOnline) keeps the drafts itself, so that they are the same on every device.
 const online = window.intakeOnline;
 const KEY = 'intake:' + DATA.project;
-const fingerprint = it => JSON.stringify({ ...it, svg: undefined, post: undefined, variants: undefined, comments: undefined });
+const fingerprint = it => JSON.stringify({ ...it, svg: undefined, post: undefined, variants: undefined, comments: undefined, taken: undefined, pictures: undefined });
 let drafts = {};
 function restore() {
   let saved = {};
@@ -172,7 +189,7 @@ function decision(id) {
   if (!d || !touched(it)) return null;
   if (d.act === 'read' && !flagged(it)) return { from: it.status, read: true, seen: seen(it) };
   const open = !d.act || d.act === 'read' ? d.choice === it.options?.[it.proposal] && !it.choice : ['look', 'discuss'].includes(d.act) || (['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal]);
-  return { from: it.status, status: RESULT[d.act], read: d.act === 'read' || undefined, urgent: !!d.urgent, choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined, seen: seen(it) };
+  return { from: it.status, status: RESULT[d.act], read: d.act === 'read' || undefined, urgent: !!d.urgent, choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined, seen: seen(it), blocked: isBlocked(it) ? it.blocked.waitsFor : undefined };
 }
 
 // Opening a request in discussion marks its comments as read, on this device.
@@ -188,22 +205,34 @@ function markRead(it) {
   renderTabs();
 }
 
-let tab = DATA.items.some(i => inTab(i, 'undecided')) ? 'undecided' : 'test';
+let tab = DATA.items.some(i => inTab(i, 'undecided')) ? 'undecided' : DATA.items.some(isQuestion) ? 'blocked' : 'test';
 let openId = null;
 
+// What comes first in a tab, before urgency and age.
+const place = it => tab === 'planned' ? GROUPS.indexOf(group(it)) : tab === 'blocked' ? Number(!isQuestion(it)) : 0;
+const within = (a, b) => tab === 'planned' ? isStarted(b) - isStarted(a) : tab === 'blocked' ? a.blocked.since.localeCompare(b.blocked.since) : 0;
 function visible() {
   const q = $('q').value.trim().toLowerCase(), p = $('plat').value;
   const num = it => Number(it.id.slice(1));
   return DATA.items
     .filter(it => inTab(it, tab) && (!p || it.platforms.includes(p)) &&
       (!q || `${it.id} ${it.title} ${it.desc} ${it.result ?? ''} ${it.source} ${(it.comments ?? []).map(c => c.text).join(' ')}`.toLowerCase().includes(q)))
-    .sort((a, b) => isUrgent(b) - isUrgent(a) || TABS[tab].indexOf(a.status) - TABS[tab].indexOf(b.status) || unread(b) - unread(a) || b.created.localeCompare(a.created) || num(b) - num(a));
+    .sort((a, b) => place(a) - place(b) || isUrgent(b) - isUrgent(a) || within(a, b) || TABS[tab].indexOf(a.status) - TABS[tab].indexOf(b.status) || unread(b) - unread(a) || b.created.localeCompare(a.created) || num(b) - num(a));
 }
 
 function sourceHtml(s) {
   const gh = s.match(/^([\w.-]+\/[\w.-]+)#(\d+)$/);
   const url = gh ? `https://github.com/${gh[1]}/issues/${gh[2]}` : /^https?:\/\/\S+$/.test(s) ? s : '';
   return url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s);
+}
+
+const label = it => isBlocked(it) ? (isQuestion(it) ? t.question : t.waitsFor(it.blocked.waitsFor)) : it.taken ? t.groups.doing : it.status === 'new' && it.note ? t.act.refine : it.verified ? t.waits : t.status[it.status];
+const day = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
+// Who works on it, or what it waits for and how far that is.
+function progress(it) {
+  const other = isBlocked(it) && byId[it.blocked.waitsFor];
+  return [isBlocked(it) && t.blocked(day(it.blocked.since)), other && `${other.id}: ${label(other)}`, it.taken && t.taken(it.taken.by, day(it.taken.since)),
+    it.taken && it.status === 'look' && t.status.look, !it.taken && !it.verified && ['now', 'next'].includes(it.status) && isStarted(it) && t.started].filter(Boolean).map(x => ` · ${esc(x)}`).join('');
 }
 
 function card(it) {
@@ -214,13 +243,15 @@ function card(it) {
   const pic = it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : '';
   return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
     <summary><b dir="auto">${esc(it.title)}</b>
-      <small>${isUrgent(it) ? `<span class="urgent">${t.urgent}</span> ` : ''}${roadmap(it) ? `<span class="road" dir="auto">Roadmap: ${esc(roadmap(it))}</span> ` : ''}${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}${(it.status === 'discuss' ? unread(it) : hasNews(it)) ? ` · <span class="new">${t.newComment}</span>` : ''}</small>
-      <span class="badge${touched(it) ? ' set' : ''}">${touched(it) ? '→ ' + [d.act && t.act[d.act], (flagged(it) || d.urgent) && (d.urgent ? t.urgent : d.act && !KEEPS_URGENT.includes(d.act) ? '' : t.notUrgent)].filter(Boolean).join(' · ') : it.status === 'new' && it.note ? t.act.refine : it.verified ? t.waits : t.status[it.status]}</span></summary>
+      <small>${isUrgent(it) ? `<span class="urgent">${t.urgent}</span> ` : ''}${roadmap(it) ? `<span class="road" dir="auto">Roadmap: ${esc(roadmap(it))}</span> ` : ''}${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${progress(it)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}${(it.status === 'discuss' ? unread(it) : hasNews(it)) ? ` · <span class="new">${t.newComment}</span>` : ''}</small>
+      ${it.status === 'testable' ? `<small class="build" dir="auto">${it.testIn ? `${t.testIn} ${esc(it.testIn)}` : `<span class="new">${t.noVersion}</span>`}</small>` : ''}
+      <span class="badge${touched(it) ? ' set' : ''}">${touched(it) ? '→ ' + [d.act && t.act[d.act], (flagged(it) || d.urgent) && (d.urgent ? t.urgent : d.act && !KEEPS_URGENT.includes(d.act) ? '' : t.notUrgent)].filter(Boolean).join(' · ') : esc(label(it))}</span></summary>
     <div class="body">
       ${it.result ? `<div class="result" dir="auto"><b>${it.verified ? t.verified : it.status === 'testable' ? t.result : ['new', 'now'].includes(it.status) ? t.prepared : t.resultDone}</b>${esc(it.result)}</div>` : ''}
       ${(it.status === 'testable' || it.post) && pic ? `<figure>${pic}<figcaption class="dim">${it.post ? t.post : t.pre}</figcaption></figure>` : ''}
       <p class="desc" dir="auto">${esc(it.desc)}</p>
       ${it.status === 'testable' || it.post ? '' : pic}
+      ${it.pictures ? `<div class="more">${it.pictures.map(p => `<figure>${p.src ? `<img class="pic" src="${esc(p.src)}" alt="${esc(p.text)}">` : `<a href="${esc(it.url)}" target="_blank" rel="noopener">${t.onGithub}</a>`}<figcaption class="dim" dir="auto">${esc(p.text)}</figcaption></figure>`).join('')}</div>` : ''}
       ${(it.comments ?? []).map(c => `<div class="comment${c.isNew ? ' isnew' : ''}" dir="auto"><b>${c.isNew ? `<span class="new">${t.newComment}</span> · ` : ''}${esc(c.by)} · ${esc(c.date)}</b>${esc(c.text)}</div>`).join('')}
       ${hasNews(it) && it.status !== 'discuss' ? `<div class="ack"><button data-act="read" aria-pressed="${d.act === 'read'}">${t.act.read}</button><span class="dim">${t.readHint}</span></div>` : ''}
       ${it.options ? `<fieldset><legend dir="auto">${esc(it.question)}</legend>
@@ -233,14 +264,17 @@ function card(it) {
 }
 
 function renderTabs() {
-  const n = DATA.items.filter(unread).length;
+  const n = DATA.items.filter(unread).length, q = DATA.items.filter(i => isQuestion(i) && !view(i).act).length;
+  const red = { discuss: [n, t.unread(n)], blocked: [q, t.questions(q)] };
+  const count = k => DATA.items.filter(i => inTab(i, k) && !(YOURS.includes(k) && view(i).act)).length;
   $('tabs').innerHTML = Object.keys(TABS).map(k =>
-    `<button data-tab="${k}" aria-pressed="${k === tab}">${t.tabs[k]} ${DATA.items.filter(i => inTab(i, k)).length}${k === 'discuss' && n ? `<span class="count" role="img" aria-label="${t.unread(n)}" title="${t.unread(n)}">${n}</span>` : ''}</button>`).join('');
+    `<button data-tab="${k}" aria-pressed="${k === tab}">${t.tabs[k]} ${count(k)}${red[k]?.[0] ? `<span class="count" role="img" aria-label="${red[k][1]}" title="${red[k][1]}">${red[k][0]}</span>` : ''}</button>`).join('');
   document.title = `${n ? `(${n}) ` : ''}Intake · ${DATA.project}`;
 }
 function render() {
   renderTabs();
-  $('list').innerHTML = visible().map(card).join('') || `<p class="empty">${t.none}</p>`;
+  const list = visible(), head = (it, i) => tab === 'planned' && group(it) !== (list[i - 1] && group(list[i - 1])) ? `<h2 class="group">${t.groups[group(it)]} ${list.filter(x => group(x) === group(it)).length}</h2>` : '';
+  $('list').innerHTML = list.map((it, i) => head(it, i) + card(it)).join('') || `<p class="empty">${t.none}</p>`;
   const n = decided().length;
   $('bar').hidden = !n;
   showCount();
@@ -284,7 +318,7 @@ $('list').addEventListener('input', e => {
   card.querySelector('[data-act=read]').ariaPressed = 'false';
   const badge = card.querySelector('.badge');
   badge.className = 'badge';
-  badge.textContent = byId[id].verified ? t.waits : t.status[byId[id].status];
+  badge.textContent = label(byId[id]);
   $('bar').hidden = !decided().length;
   showCount();
 });

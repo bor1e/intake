@@ -51,8 +51,10 @@ Decide on the page, click **Entscheidungen kopieren**, and paste the result into
 | Type and platforms | Labels `bug`, `enhancement`, `text`, `rule`, and `web`, `core`, `ios`, `android` |
 | Question, options, choice, note, result | One `intake` block at the end of the issue text. Question, options, recommendation and choice stand above it as normal text, too |
 | Roadmap | A line `Roadmap: v2` in the issue text |
+| Taken by an agent | A comment **Übernommen: <name>**, as long as the agent works on it |
+| Blocked | `blocked` in the block: what it waits for, and since when. The lines `Entschieden: …` and `Angefangen: …` in the text keep the earlier decision and the branch |
 | Picture | Uploaded as PNG: before and proposal in the text, after the fix in a comment. The SVG stays in `docs/intake/svg/` on your computer, for the page. A picture that a pull request or the issue holds already is used instead of a new one. Animated pictures are refused, because a PNG shows only one moment, often an empty one: the agent makes a row of still ones |
-| Other screenshots | Uploaded as a comment. `build` names those that are still only on your computer |
+| Other screenshots, pictures of a report | Uploaded as a comment, and shown on the page below the main picture. `build` names those that are still only on your computer |
 | History | One comment per decision |
 
 Issues that somebody opens directly on GitHub appear as undecided, and comments by people appear on the page and in the brief. Missing labels are created on the first write. If an issue cannot be read, `build` prints a `CHECK` line, shows its plain text and leaves it alone.
@@ -69,6 +71,7 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
 | `npx github:bor1e/intake publish [dir]` | Build, then upload the page to your private online copy |
 | `npx github:bor1e/intake apply online [dir]` | Apply the decisions you made on the online copy, then publish again |
+| `npx github:bor1e/intake take <number> <name> [dir]` | Take a request before starting on it, so that no other agent does; `--release` instead of a name gives it back |
 | `npx github:bor1e/intake check [dir]` | Walk through the running apps in simulator and emulator, once for all fixes |
 | `npx github:bor1e/intake inbox [dir]` | Print new reports from the feedback chat and save their pictures |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
@@ -89,7 +92,19 @@ now ──▶ testable ──▶ done                    built, proven and relea
 
 The status answers "if" and "when" together, so there is no separate priority or horizon. "How" is the chosen option plus your note. A request meant for a certain version, say v2, is `later` and carries the line `Roadmap: v2`, which the page shows and finds.
 
+The first three tabs of the page need you: **Offen**, **Blockiert** and **Zu testen**. Their numbers go down as you decide. **Geplant** shows in four groups who works on what, what waits for a release, what is free and what comes next.
+
 You can also decide in the report itself: if you write "closer look" there, the agent builds versions to compare; if you write "v2" or "roadmap", it puts the request on the roadmap under **Später**. It tells you what it set. The same words from somebody else decide nothing; the agent only tells you about them.
+
+## Several agents, and questions during the work
+
+An agent takes a request before it starts, and the page shows its name under **In Bearbeitung**. If two try at the same moment, the first one gets it. Nothing is given back automatically: if a request looks forgotten, you decide who continues.
+
+If an agent cannot go on, it saves its work, asks one question and takes something else. The request moves to **Blockiert**, with **Frage an dich** or **Wartet auf: …** for another person or another request. The red number counts the questions for you. You answer with the usual buttons: **Jetzt** means go on, and every decision ends the block. What you decided before stays in the text as `Entschieden: …`.
+
+`build` also reports requests that a merged pull request names (`Refs …`), but nobody handed in.
+
+GitHub has no real lock. Two agents within the same second can, in rare cases, both believe that they were first; they look again before they push.
 
 ## Fast lane for urgent requests
 
@@ -140,7 +155,7 @@ A GitHub project can be public as well and show these public issues as a board. 
 "online": "my-firebase-project"
 ```
 
-The page holds private requests. The project has to provide the login page, and Firestore rules that let only its owner read `projects/siddur/intake_page` and `projects/siddur/intake_drafts`. Uploading uses your `gcloud` login.
+The page holds private requests. The project has to provide the login page, and Firestore rules that let only its owner read `projects/siddur/intake_page` and `projects/siddur/intake_drafts`. Uploading uses your `gcloud` login. The page may have 7 MB compressed; if it grows beyond that, `publish` names the largest pictures. A decision made there is only noted (**vorgemerkt**) until `apply online` writes it to GitHub.
 
 ## Checking a fix
 
@@ -153,7 +168,7 @@ The check is agreed on before the work. Every request ends with an **Abnahme**: 
  (you, with Jetzt)    the fix             on every platform      contains the fix     or Nachbessern
 ```
 
-`intake update` refuses a fix whose `result` lacks one of these: steps you can tap through (**So testest du**), what failed before and on which version (**Vorher**), and for every platform the commit and the device on which it works now (**Geht**). If the layout changed, a fresh agent looks at the screenshots as well. A proven fix that is in no release yet stays under **Geplant**, marked **Wartet auf Release**. It becomes `testable` only if the named version contains the commit; GitHub answers that, not the agent.
+`intake update` refuses a fix whose `result` lacks one of these: steps you can tap through (**So testest du**), what failed before and on which version (**Vorher**), and for every platform the commit and the device on which it works now (**Geht**). If the layout changed, a fresh agent looks at the screenshots as well. A proven fix that is in no release yet stays under **Geplant**, marked **Wartet auf Release**. It becomes `testable` only if the named version contains the commit; GitHub answers that, not the agent. Under **Zu testen** every request shows this version right below its title (**Testen in**), so you can compare it with the one on your device.
 
 Part of the proof is checked and not only claimed. Name a script for each app in `intake.json`, seen from its folder:
 
