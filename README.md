@@ -1,6 +1,6 @@
 # Intake
 
-**Organise the GitHub issues of the Siddur apps (web, core, iOS, Android): decide if, when and how on one page, and hand the decisions to the coding agent.**
+**Organise the GitHub issues of the Siddur and Chitas apps: decide if, when and how on one page, and hand the decisions to the coding agent.**
 
 ![The German intake page: a request with a before/after picture and two options](docs/preview.png)
 
@@ -159,7 +159,7 @@ A GitHub project can be public as well and show these public issues as a board. 
 "online": "my-firebase-project"
 ```
 
-The page holds private requests. The project has to provide the login page, and Firestore rules that let only its owner read `projects/siddur/intake_page` and `projects/siddur/intake_drafts`. Uploading uses your `gcloud` login. The page may have 7 MB compressed; if it grows beyond that, `publish` names the largest pictures. A decision made there is only noted (**vorgemerkt**) until `apply online` writes it to GitHub.
+The page holds private requests. The project has to provide the login page, and Firestore rules that let only its owner read `projects/<project>/intake_page` and `projects/<project>/intake_drafts`. `<project>` is "project" from `intake.json` in lower case, so every project has an area of its own. A login page may put the pages of several projects into one: it takes the page of the newest version, adds "projects" to its data, and gives every request its "project" and an id like `siddur#12`. Uploading uses your `gcloud` login. The page may have 7 MB compressed; if it grows beyond that, `publish` names the largest pictures. A decision made there is only noted (**vorgemerkt**) until `apply online` writes it to GitHub.
 
 ## Checking a fix
 
