@@ -72,7 +72,7 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | `npx github:bor1e/intake publish [dir]` | Build, then upload the page to your private online copy |
 | `npx github:bor1e/intake apply online [dir]` | Apply the decisions you made on the online copy, then publish again |
 | `npx github:bor1e/intake take <number> <name> [dir]` | Take a request before starting on it, so that no other agent does; `--release` instead of a name gives it back |
-| `npx github:bor1e/intake check [dir]` | Walk through the running apps in simulator and emulator, once for all fixes |
+| `npx github:bor1e/intake check [dir]` | Walk through the running apps in simulator and emulator, once for all fixes, and note on GitHub which commit passed |
 | `npx github:bor1e/intake inbox [dir]` | Print new reports from the feedback chat and save their pictures |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
@@ -172,7 +172,7 @@ The check is agreed on before the work. Every request ends with an **Abnahme**: 
  (you, with Jetzt)    the fix             on every platform      contains the fix     or Nachbessern
 ```
 
-`intake update` refuses a fix whose `result` lacks one of these: steps you can tap through (**So testest du**), what failed before and on which version (**Vorher**), and for every platform the commit and the device on which it works now (**Geht**). If the layout changed, a fresh agent looks at the screenshots as well. A proven fix that is in no release yet stays under **Geplant**, marked **Wartet auf Release**. It becomes `testable` only if the named version contains the commit; GitHub answers that, not the agent. Under **Zu testen** every request shows this version right below its title (**Testen in**), so you can compare it with the one on your device.
+`intake update` refuses a fix whose `result` lacks one of these: steps you can tap through (**So testest du**), what failed before and on which version (**Vorher**), for every platform the commit and the device on which it works now (**Geht**), and what the agent chose without asking you (**Selbst entschieden**, or `nichts`), so that you see it before you click **Passt**. If the layout or prayer text changed, a fresh agent looks at it as well; if a calendar rule changed, that agent searches for a day on which the app is wrong. A proven fix that is in no release yet stays under **Geplant**, marked **Wartet auf Release**. It becomes `testable` only if the named version contains the commit; GitHub answers that, not the agent. Under **Zu testen** every request shows this version right below its title (**Testen in**), so you can compare it with the one on your device.
 
 Part of the proof is checked and not only claimed. Name a script for each app in `intake.json`, seen from its folder:
 
@@ -181,6 +181,14 @@ Part of the proof is checked and not only claimed. Name a script for each app in
 ```
 
 `intake check` runs them on this computer, once when all fixes are in: open the app, walk through it, save a picture of every step. After that, `update` accepts only fixes whose commit was part of a passed run. It remembers that in `checked.json`; keep this file out of Git. CI stays cheap that way: it builds and runs the unit tests, without simulators for the walk.
+
+It also notes it on GitHub, as the status `intake check` of that commit. A release workflow can wait for this note, so that no version goes out without a walk:
+
+```sh
+gh api "repos/$GITHUB_REPOSITORY/commits/$commit/status" --jq '.statuses[] | select(.context == "intake check") | .state'   # success
+```
+
+The workflow needs `statuses: read` for that.
 
 The page shows the result under **Zu testen**, together with a picture of the fixed app (`svg/7-post.svg`, always from a real screenshot). You click **Passt** or **Nachbessern**. Nachbessern removes the old result, so the next attempt has to be checked again.
 

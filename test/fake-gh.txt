@@ -33,6 +33,14 @@ if (group === 'api') {
     console.log(commits.includes(compare[2]) ? 'ahead' : 'behind');
     process.exit(0);
   }
+  // Commits that were pushed: { "owner/name": ["<full sha>"] }. Only those can get a status.
+  const status = cmd.match(/^repos\/(.+)\/statuses\/(\w+)$/);
+  if (status) {
+    if (!db.pushed?.[status[1]]?.includes(status[2])) { console.error(`gh: No commit found for SHA: ${status[2]} (HTTP 422)`); process.exit(1); }
+    (db.statuses ??= []).push([status[1], status[2], ...all('-f').filter(f => !f.startsWith('description='))]);
+    fs.writeFileSync(file, JSON.stringify(db));
+    process.exit(0);
+  }
   // What is on the main branch: { "owner/name": [{ sha, text, date }] }
   const commits = cmd.match(/^repos\/(.+)\/commits\?since=/);
   if (commits) {

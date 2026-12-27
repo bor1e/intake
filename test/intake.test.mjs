@@ -42,7 +42,7 @@ const paste = decisions => 'Some text\n\n```json\n' + JSON.stringify({ project: 
 const ACCEPT = 'Abnahme:\nGerät: iPad\nSchritte: quer drehen\nErwartet: beide Ränder gleich breit';
 const PROOF = {
   'So testest du': '\n1. Quer drehen → beide Ränder gleich breit', 'Testen in': 'iOS 1.3.0, web 1.3.0', 'Vorher': 'iOS 1.2.0: rechter Rand 644, erwartet 720',
-  'Geht': 'iOS 4f1c2ab auf iPad (Simulator), web 4f1c2ab auf Safari'
+  'Geht': 'iOS 4f1c2ab auf iPad (Simulator), web 4f1c2ab auf Safari', 'Selbst entschieden': 'nichts'
 };
 const proof = (change = {}) => Object.entries({ ...PROOF, ...change }).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join('\n');
 const request = { type: 'bug', title: 'New one', desc: `Broken.\n\n${ACCEPT}`, platforms: ['web'], source: 'testflight:new-1', distinct: 'Am nächsten: #7, dort geht es um das Widget.' };
@@ -669,6 +669,7 @@ test('nothing becomes testable without a proof', t => {
   for (const [change, error] of [
     [{ 'So testest du': undefined }, /needs "So testest du:"/], [{ 'So testest du': 'auf dem iPad drehen' }, /needs "So testest du:"/],
     [{ 'Geht': undefined }, /"Geht: …"/], [{ 'Geht': '' }, /"Geht: …"/], [{ 'Geht': 'iOS 4f1c2ab auf iPad nicht möglich, Simulator dreht nicht' }, /"Geht: …"/],
+    [{ 'Selbst entschieden': undefined }, /needs "Selbst entschieden: …"/], [{ 'Selbst entschieden': '' }, /needs "Selbst entschieden: …"/],
     [{ 'Geht': 'besteht' }, /"Geht" must name the commit and the device you tried it on for ios/], [{ 'Geht': 'iOS 4f1c2ab, Tests grün' }, /"Geht" must name the commit and the device/],
     [{ 'Vorher': 'war kaputt' }, /"Vorher" must name the version or commit/], [{ 'Testen in': 'Nächster TestFlight-Build' }, /"Testen in" must name the released version for ios/],
     [{ 'Testen in': 'iOS 9.9.9' }, /ios v9\.9\.9 is not a release that contains 4f1c2ab: gh: Not Found/], [{ 'Geht': 'iOS abcdef1 auf iPad' }, /ios v1\.3\.0 is not a release that contains abcdef1/]
@@ -703,14 +704,21 @@ test('a fix needs a passed walk through the app, one for all fixes', t => {
   const red = p.run(['check']);
   assert.match(red.stdout, /walking/);
   assert.match(red.stderr, /not passed: ios/);
+  assert.equal(p.db().statuses, undefined);
   assert.match(hand().stderr, /was not part of a passed walk/);
 
   commit('echo walking'); // a later commit holds the fix as well
   fs.appendFileSync(path.join(app, 'walk.sh'), '# not committed\n');
   assert.match(p.run(['check']).stderr, /ios: commit the changes/);
   git('checkout', '-q', '.');
-  assert.match(p.run(['check']).stdout, /walking\nPassed/);
-  assert.doesNotMatch(p.run(['check']).stdout, /walking/); // nothing changed, nothing to repeat
+  const green = p.run(['check']), sha = git('rev-parse', 'HEAD');
+  assert.match(green.stdout, /walking\nPassed/);
+  assert.match(green.stderr, /CHECK ios: GitHub does not know yet that \w{7} passed[^\n]*No commit found/); // not pushed
+  p.change(d => { d.pushed = { 'beispiel/siddur-ios': [sha] }; });
+  const again = p.run(['check']);
+  assert.doesNotMatch(again.stdout, /walking/); // nothing changed, nothing to repeat
+  assert.doesNotMatch(again.stderr, /CHECK/);
+  assert.deepEqual(p.db().statuses, [['beispiel/siddur-ios', sha, 'state=success', 'context=intake check']]); // the release looks for this
   assert.equal(hand().status, 0, hand().stderr);
 });
 

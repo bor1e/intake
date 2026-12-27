@@ -11,7 +11,7 @@ const USAGE = `intake — organise GitHub issues: collect, decide if/when/how, h
   intake add    <requests.json|-> [dir]   create one issue per request, with its picture (skips known sources)
   intake update <changes.json|-> [dir]    refine issues or mark them testable: [{ "id": "#12", … }]
   intake take   <number> <name> [dir]     take a request before you start on it; "--release" instead of a name gives it back
-  intake check  [dir]                     walk through the running apps, once for all fixes ("check" in intake.json)
+  intake check  [dir]                     walk through the running apps, once for all fixes ("check" in intake.json), and note on GitHub what passed
   intake build  [dir]                     load the issues and write <dir>/intake.html
   intake apply  <decisions.txt|-> [dir]   write copied decisions to the issues, then print the brief
   intake publish [dir]                    build, then upload the page to the private online copy ("online" in intake.json)
@@ -142,6 +142,7 @@ function proofErrors(it) {
     !hasAcceptance(it) && NO_ACCEPTANCE,
     line(it.result, 'Vorbereitet') && '"result" still says "Vorbereitet": finish the pull request first, then prove the fix as it is on the main branch',
     !hasSteps(it) && '"result" needs "So testest du:" with numbered steps the user can tap through, like "1. Tehillim öffnen" (SKILL.md, step 5)',
+    !line(it.result, 'Selbst entschieden') && '"result" needs "Selbst entschieden: …": what you chose without asking, or "nichts" (SKILL.md, step 5)',
     missing.length && `"result" must prove the fix. Missing, or not done: ${missing.map(name => `"${name}: …"`).join(', ')} (SKILL.md, step 5)`,
     ['bug', 'text'].includes(it.type) && !new RegExp(`${VERSION}|\\b${COMMIT}\\b`).test(line(it.result, 'Vorher')) && '"Vorher" must name the version or commit on which the check failed',
     ...it.platforms.map(p => !named(it, 'Geht', p, `${COMMIT}(?= auf \\S)`) && `"Geht" must name the commit and the device you tried it on for ${p}, like "${p} 4f1c2ab auf iPhone 17 (Simulator)"`)
@@ -160,22 +161,28 @@ function releaseErrors(repos, it) {
 }
 
 // One walk through the running apps for all fixes together, on this computer. What passed is kept in checked.json:
-// "update" takes a fix only if its commit was part of it.
+// "update" takes a fix only if its commit was part of it. GitHub gets a note at the commit, which the release of the app looks for.
 const walks = (dir, scripts = {}) => Object.entries(scripts).map(([platform, script]) => ({ platform, file: path.resolve(dir, script), cwd: path.dirname(path.resolve(dir, script)) }));
 const passedWalks = dir => fs.existsSync(path.join(dir, 'checked.json')) ? parse(fs.readFileSync(path.join(dir, 'checked.json'), 'utf8'), 'checked.json') : {};
 
+function notePassed(repo, platform, commit) {
+  const { status, stderr, error } = spawnSync('gh', ['api', `repos/${repo}/statuses/${commit}`, '--method', 'POST', '-f', 'state=success', '-f', 'context=intake check', '-f', 'description=Rundgang durch die laufende App bestanden'], { encoding: 'utf8' });
+  if (status !== 0) console.error(`CHECK ${platform}: GitHub does not know yet that ${commit.slice(0, 7)} passed, so its release will not start. Push it, then run "intake check" again; the walk is not repeated. ${error?.message ?? stderr.trim()}`);
+}
+
 function check(dir) {
-  const todo = walks(dir, settings(dir).check);
+  const { check: scripts, repos } = settings(dir), todo = walks(dir, scripts);
   if (!todo.length) fail('"check" in intake.json must name the script that walks through the app, for each platform');
   const failed = todo.filter(({ platform, file, cwd }) => {
     const git = (...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
     if (git('status', '--porcelain', '--untracked-files=no')) return console.error(`${platform}: commit the changes in ${cwd} first, so that it is clear what was checked`), true;
     const commit = git('rev-parse', 'HEAD');
     const { [platform]: before, ...others } = passedWalks(dir);
-    if (before === commit) return console.log(`${platform}: ${commit.slice(0, 7)} has passed already`), false;
+    if (before === commit) return console.log(`${platform}: ${commit.slice(0, 7)} has passed already`), notePassed(repos[platform], platform, commit), false;
     console.log(`${platform}: ${file}`);
     const ok = spawnSync(file, { cwd, stdio: 'inherit' }).status === 0;
     fs.writeFileSync(path.join(dir, 'checked.json'), JSON.stringify(ok ? { ...others, [platform]: commit } : others, null, 2) + '\n');
+    if (ok) notePassed(repos[platform], platform, commit);
     return !ok;
   });
   if (failed.length) fail(`not passed: ${failed.map(f => f.platform).join(', ')}`);

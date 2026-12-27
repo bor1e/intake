@@ -302,7 +302,7 @@ Do not wait in the chat, and do not guess. Push your work to its branch, note th
 - Recommend something in matters of taste. Never recommend or guess where the answer is a fact or halacha.
 - `update` moves the earlier choice and note into a line `Entschieden: …` in `desc`. Keep that line: it still counts. `Angefangen` goes by itself when you hand in the fix.
 - Then take the next request. After the answer it stands at the top of **Implement now**, for you or anybody else: continue on the branch it names.
-- **Not a reason to stop:** a technical problem, such as a failing test; something the request, the rules or the feature set already answer; a detail that is easy to change later. Take your recommendation there and say so in the `result`.
+- **Not a reason to stop:** a technical problem, such as a failing test; something the request, the rules or the feature set already answer; a detail that is easy to change later. Take your recommendation there and name it under `Selbst entschieden` in the `result`.
 - When asked for the questions to the rabbi, collect all open ones into one message, without names, e-mail addresses and private screenshots. The user sends it.
 
 ### When only a person can check it
@@ -326,7 +326,7 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
    - If the user chose another way, tell them before you build your own. Close the pull request of somebody else only after they agree.
 3. If the expected behaviour is new or was unclear, change its scenario in the feature set in the same piece of work. A plain typo needs none.
 4. Write `Refs owner/repo#7` in the commit and the pull request. Never `Closes` or `Fixes`: only the user closes an issue, with **Passt**.
-5. **When all items under Implement now are in, run `intake check`, once for all of them** and before the release, so that a bug does not cost a second one. It walks through the apps on this computer and saves a picture of every step. Look at each picture. If something fails, fix it, commit and run it again; it repeats only the app that changed. Do not run it after every single item or before a merge, and do not move it into CI or a commit hook. Before a merge run the unit tests and the UI tests of the screens you changed.
+5. **When all items under Implement now are in, run `intake check`, once for all of them** and before the release, so that a bug does not cost a second one. It walks through the apps on this computer and saves a picture of every step. Look at each picture. If something fails, fix it, commit and run it again; it repeats only the app that changed. **Run it on the pushed `main`, after the last merge:** it notes on GitHub which commit passed, and the release of an app starts only for that code. If it prints `CHECK …: GitHub does not know yet`, push and run it again; the walk is not repeated. Never set that note by hand. Do not run it after every single item or before a merge, and do not move it into CI or a commit hook. Before a merge run the unit tests and the UI tests of the screens you changed.
 6. Prove the fix, then write `result` in German, in this form. Nothing else belongs into it:
 
    ```text
@@ -337,6 +337,7 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
    Testen in: iOS 0.38.0 (TestFlight), Android 0.30.0
    Vorher: iOS 0.37.0 und Android 0.29.0 finden „שָׁלוֹם“ 0-mal
    Geht: iOS 4f1c2ab auf iPhone 17 (Simulator), Android 9d03e7c auf Pixel 9 (Emulator)
+   Selbst entschieden: Die Suche übergeht auch Melodiezeichen, nicht nur Niqqud
    Nicht geprüft: iPad
    ```
 
@@ -348,6 +349,7 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
      - Tap through the steps yourself before you hand them in.
    - `Vorher`: the `Abnahme` fails on the reported version or commit, with what you saw. For a new function: how you saw its test fail once, for example without the new code.
    - `Geht`: for **each** platform the commit, pushed, and after `auf` the device on which you did all steps of the `Abnahme` in the running app. An iPhone proves nothing for Android. If you could not run it, the request is not finished: find a way or tell the user, and leave it under **Jetzt**. `core` is proven in an app that carries it.
+   - `Selbst entschieden`: every choice you made without asking that the user could have wanted differently, on one line, separated by `;`, first the one that is hardest to change later. Say what you chose and instead of what. Name also where you departed from the request or the note, and what looked wrong to you but stayed as it was. Only what the user sees, hears or could lose counts, not how the code looks. `nichts` if there was none. Halacha and the wording of a prayer are never yours to decide: block the request instead.
    - `Nicht geprüft` is for what goes beyond the `Abnahme`; leave it out if there is nothing.
    - The unit tests have to be green on `main`; that needs no line. If a test that existed before fails, find out whether the test or the app is wrong; loosen, skip or delete it only if the user agrees. A test that passes only sometimes is a bug: do not just run it again.
 7. **One picture of the finished result, for every visible change.** Take it from the last `intake check`, so it costs no extra run: choose the step that shows what the user asked for, with the state named under `Erwartet`. If no step shows it, add one to the test of the `Abnahme`, so that the walk takes the picture. Only what the walk's device cannot show (widget, notification, iPhone only) gets a screenshot of its own.
@@ -356,7 +358,10 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
    - Never draw or edit the result, only frame it; the build rejects a post picture without an image.
    - If a pull request already holds a picture with the finished change, save that one as `svg/<number>-post.svg` and make none (step 2 says how to load it). Only if it is a pure drawing, or shows something else than what was built, take one real `Nachher` yourself.
    - Compare the screenshots with `Erwartet` yourself, and look for what else is wrong.
-   - **Second look, before the merge, if the layout or prayer text changed** (columns, rotation, scrolling, sizes; words, niqqud, order): start one fresh agent. For a layout give it the `Abnahme` and the screenshots, without your code or your opinion; for prayer text the diff and the source. Ask only for errors that affect correctness, not for style. Fix what is right about its answer; what stays open goes into `Nicht geprüft`. Labels and small fixes need none.
+   - **Second look, before the merge, if the layout, prayer text or a calendar rule changed** (columns, rotation, scrolling, sizes; words, niqqud, order; which prayer, insertion, time or reminder belongs to which day, converting dates): start one fresh agent. Ask only for errors that affect correctness, not for style. Fix what is right about its answer; what stays open goes into `Nicht geprüft`. Labels and small fixes need none.
+     - Layout: give it the `Abnahme` and the screenshots, without your code or your opinion.
+     - Prayer text: give it the diff and the source.
+     - Calendar rule: give it the rule with its source and the branch, not your opinion. Its task is to **find a day on which the app is wrong**, by running the code, not by reading it: the day before and after, before and after nightfall, Erew and Moza’ej, Rosch Chodesch, Chol HaMoed, a fast that is moved, a leap year with two Adars, a month with 29 and with 30 days, Israel and the diaspora, both turns of the year. It names the days it tried. Each wrong day becomes a test before you fix it. If the two of you read the rule itself differently, that is a question for the user or the rabbi: block the request.
 8. Hand it in with `intake update`; it refuses a `result` that lacks a line or a platform, or a commit that was not part of a passed `intake check`, and posts the result and the picture as a comment. Then build the page and give it to the user.
    - **Not released yet:** only the `result`, without `Testen in` and without a `status`. The request stands under **Geplant**, **Wartet auf Release**, and the brief lists it apart, so that nobody builds it twice.
    - **Released:** the same `result` with `Testen in`, and `"status": "testable"`. `update` asks GitHub whether that version contains the commit. Wait until the build can be installed. A `core` change reaches the user inside the apps: name the app versions that carry it as well.
