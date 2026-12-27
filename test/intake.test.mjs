@@ -370,7 +370,7 @@ test('the online copy holds the page and gives the decisions back', async t => {
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
-  const p = project(t, { settings: { ...config(), online: 'lobby-test' } });
+  const p = project(t, { settings: { ...config(), project: 'Siddur', online: 'lobby-test' } });
   const run = (...args) => new Promise(done => {
     const c = spawn(process.execPath, [path.join(repoRoot, 'intake.mjs'), ...args, p.dir], { env: { ...process.env, FAKE_GH: path.join(p.dir, 'db.json'), FIRESTORE_EMULATOR_HOST: `127.0.0.1:${server.address().port}`, PATH: `${p.dir}/bin${path.delimiter}${process.env.PATH}` } });
     let out = '';
@@ -421,8 +421,25 @@ test('the online copy holds the page and gives the decisions back', async t => {
   assert.match((await run('inbox')).out, /Inbox: 2 new[\s\S]*lobby:00000002/);
 });
 
+test('every project has an area of its own in the online copy', async t => {
+  const writes = [];
+  const server = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    if (req.url.endsWith(':commit')) writes.push(...JSON.parse(body).writes.map(w => w.delete ?? w.update.name)); else writes.push(req.url);
+    res.end('{}');
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const p = project(t, { settings: { ...config(), project: 'Chitas', online: 'lobby-test' } });
+  const status = await new Promise(done => spawn(process.execPath, [path.join(repoRoot, 'intake.mjs'), 'publish', p.dir], { stdio: 'ignore', env: { ...process.env, FAKE_GH: path.join(p.dir, 'db.json'), FIRESTORE_EMULATOR_HOST: `127.0.0.1:${server.address().port}`, PATH: `${p.dir}/bin${path.delimiter}${process.env.PATH}` } }).on('close', done));
+  assert.equal(status, 0);
+  assert.ok(writes.length && writes.every(w => w.includes('/projects/chitas/')), writes.join('\n'));
+  assert.match(project(t, { settings: { ...config(), project: 'Chitas/../siddur', online: 'lobby-test' } }).run(['publish']).stderr, /"project" names the area/);
+});
+
 test('a page that is too large for the online copy names its largest pictures', t => {
-  const p = project(t, { settings: { ...config(), online: 'lobby-test' } });
+  const p = project(t, { settings: { ...config(), project: 'Siddur', online: 'lobby-test' } });
   for (const [nr, size] of [[6, 1e6], [7, 7e6]]) fs.writeFileSync(path.join(p.dir, `svg/${nr}.svg`), `<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,${crypto.randomBytes(size).toString('base64')}"/></svg>`);
   const r = spawnSync(process.execPath, [path.join(root, 'intake.mjs'), 'publish', p.dir], { encoding: 'utf8', env: { ...process.env, FAKE_GH: path.join(p.dir, 'db.json'), FIRESTORE_EMULATOR_HOST: '127.0.0.1:1', PATH: `${p.dir}/bin${path.delimiter}${process.env.PATH}` } });
   assert.equal(r.status, 1);

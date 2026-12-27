@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Intake organises the GitHub issues of the Siddur apps (web, core, iOS, Android): one page of decisions, and an implementation brief from them. It serves this one product; do not generalise it. To use it, follow [skills/intake/SKILL.md](skills/intake/SKILL.md).
+Intake organises the GitHub issues of our app projects, today Siddur and Chitas: one page of decisions, and an implementation brief from them. It serves these projects and is not a general product: add nothing that neither of them needs. The project-specific part stands in the `docs/intake/intake.json` of each project. To use it, follow [skills/intake/SKILL.md](skills/intake/SKILL.md).
 
 ## Working on this repository
 

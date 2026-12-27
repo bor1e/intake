@@ -88,7 +88,9 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
   h1{font-size:20px}
   .tabs{flex-wrap:nowrap;overflow-x:auto;margin:0 -10px 10px;padding:0 10px}
   .tabs button{flex:none;min-height:44px}
-  .filter select{max-width:42%}
+  .filter{flex-wrap:wrap}
+  .filter input{flex-basis:100%}
+  .filter select{flex:1;min-width:0}
   summary{scroll-margin-top:8px;padding:12px}
   .body{padding:2px 12px 12px}
   .opt{padding:12px}
@@ -106,12 +108,13 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
 <main>
   <h1 id="title"></h1>
   <div class="tabs" id="tabs"></div>
-  <div class="filter"><input type="search" id="q"><select id="plat"></select></div>
+  <div class="filter"><input type="search" id="q"><select id="proj" hidden></select><select id="plat"></select></div>
   <div id="list"></div>
 </main>
 <div class="bar" id="bar" hidden><span id="count" role="status"></span><button id="discard"></button><button class="go" id="copy"></button></div>
 <dialog id="zoom"><img alt=""></dialog>
 <dialog id="dlg"><p id="dlgText"></p><textarea readonly id="out"></textarea><form method="dialog"><button>OK</button></form></dialog>
+<!-- The lobby may put the requests of several projects into one page. Then DATA.projects names them, and each request carries "project" and an id like "siddur#12". -->
 <script type="application/json" id="data">__DATA__</script>
 <script>
 'use strict';
@@ -125,7 +128,7 @@ const t = {
   urgent: 'Eilig', notUrgent: 'Nicht mehr eilig', prepared: 'Lösung vorbereitet, noch nicht übernommen', verified: 'Geprüft, wartet auf Release', waits: 'Wartet auf Release', testIn: 'Testen in:', noVersion: 'Version fehlt', onGithub: 'Bild auf GitHub ansehen',
   question: 'Frage an dich', questions: n => n === 1 ? '1 Frage an dich' : `${n} Fragen an dich`, waitsFor: w => `Wartet auf: ${w}`, blocked: d => `blockiert seit ${d}`, taken: (by, d) => `„${by}“ seit ${d}`, started: 'angefangen',
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
-  search: 'Suchen', issue: 'Issue', discussion: 'Öffentliche Diskussion', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, newComment: 'Neuer Kommentar', unread: n => n === 1 ? '1 mit neuen Kommentaren' : `${n} mit neuen Kommentaren`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen', variant: 'Variante',
+  search: 'Suchen', issue: 'Issue', discussion: 'Öffentliche Diskussion', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, newComment: 'Neuer Kommentar', unread: n => n === 1 ? '1 mit neuen Kommentaren' : `${n} mit neuen Kommentaren`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', allProjects: 'Alle Projekte', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen', variant: 'Variante',
   result: 'Umgesetzt, bitte prüfen', resultDone: 'Umgesetzt', post: 'Bild nach der Umsetzung', pre: 'Bild von vor der Umsetzung',
   none: 'Keine Einträge.', needNote: 'Bitte zuerst eine Notiz schreiben: Was soll sich ändern?', needHow: 'Bitte zuerst eine Option wählen oder eine Notiz schreiben.',
   count: n => n === 1 ? '1 Entscheidung' : `${n} Entscheidungen`, copy: 'Entscheidungen kopieren', copied: 'Kopiert. Jetzt in den Agent-Chat einfügen.',
@@ -161,12 +164,17 @@ const touched = it => !!view(it).act || flagged(it);
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const byId = Object.fromEntries(DATA.items.map(i => [i.id, i]));
+const nrOf = it => it.id.slice(it.id.indexOf('#')); // "#12", also on a page with several projects
+const projectName = it => DATA.projects?.find(p => p.key === it.project)?.name;
+const project = () => $('proj').value;
+const inProject = it => !project() || it.project === project();
 
 // Drafts survive a reload, but not a change of the item they were made for.
 // The online copy (window.intakeOnline) keeps the drafts itself, so that they are the same on every device.
 const online = window.intakeOnline;
 const KEY = 'intake:' + DATA.project;
-const fingerprint = it => JSON.stringify({ ...it, svg: undefined, post: undefined, variants: undefined, comments: undefined, taken: undefined, unproven: undefined, pictures: undefined });
+// The same on a page with one project and on one with several, so that drafts fit both.
+const fingerprint = it => JSON.stringify({ ...it, id: nrOf(it), project: undefined, svg: undefined, post: undefined, variants: undefined, comments: undefined, taken: undefined, unproven: undefined, pictures: undefined });
 let drafts = {};
 function restore() {
   let saved = {};
@@ -180,7 +188,7 @@ addEventListener('load', () => setTimeout(restore, 100));
 const persist = () => { if (!online) try { localStorage.setItem(KEY, JSON.stringify(drafts)); } catch { /* same */ } };
 const view = it => drafts[it.id] || { choice: it.choice ?? it.options?.[it.proposal] ?? '', note: it.note || '', urgent: isUrgent(it) };
 const edit = (id, change) => { drafts[id] = { base: fingerprint(byId[id]), ...view(byId[id]), ...change }; persist(); online?.save(id, drafts[id], decision(id)); };
-const decided = () => Object.entries(drafts).filter(([id]) => touched(byId[id]));
+const decided = () => Object.entries(drafts).filter(([id]) => inProject(byId[id]) && touched(byId[id]));
 
 const seen = it => (it.comments ?? []).filter(c => !c.mine).length;
 // An untouched recommendation only counts as a choice once the item is actually planned.
@@ -205,17 +213,17 @@ function markRead(it) {
   renderTabs();
 }
 
-let tab = DATA.items.some(i => inTab(i, 'undecided')) ? 'undecided' : DATA.items.some(isQuestion) ? 'blocked' : 'test';
-let openId = null;
+let tab, openId = null;
+function firstTab() { const mine = DATA.items.filter(inProject); tab = mine.some(i => inTab(i, 'undecided')) ? 'undecided' : mine.some(isQuestion) ? 'blocked' : 'test'; }
 
 // What comes first in a tab, before urgency and age.
 const place = it => tab === 'planned' ? GROUPS.indexOf(group(it)) : tab === 'blocked' ? Number(!isQuestion(it)) : 0;
 const within = (a, b) => tab === 'planned' ? isStarted(b) - isStarted(a) : tab === 'blocked' ? a.blocked.since.localeCompare(b.blocked.since) : 0;
 function visible() {
   const q = $('q').value.trim().toLowerCase(), p = $('plat').value;
-  const num = it => Number(it.id.slice(1));
+  const num = it => Number(nrOf(it).slice(1));
   return DATA.items
-    .filter(it => inTab(it, tab) && (!p || it.platforms.includes(p)) &&
+    .filter(it => inTab(it, tab) && inProject(it) && (!p || it.platforms.includes(p)) &&
       (!q || `${it.id} ${it.title} ${it.desc} ${it.result ?? ''} ${it.source} ${(it.comments ?? []).map(c => c.text).join(' ')}`.toLowerCase().includes(q)))
     .sort((a, b) => place(a) - place(b) || isUrgent(b) - isUrgent(a) || within(a, b) || TABS[tab].indexOf(a.status) - TABS[tab].indexOf(b.status) || unread(b) - unread(a) || b.created.localeCompare(a.created) || num(b) - num(a));
 }
@@ -230,8 +238,8 @@ const label = it => isBlocked(it) ? (isQuestion(it) ? t.question : t.waitsFor(it
 const day = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 // Who works on it, or what it waits for and how far that is.
 function progress(it) {
-  const other = isBlocked(it) && byId[it.blocked.waitsFor];
-  return [isBlocked(it) && t.blocked(day(it.blocked.since)), other && `${other.id}: ${label(other)}`, it.taken && t.taken(it.taken.by, day(it.taken.since)),
+  const other = isBlocked(it) && byId[it.id.slice(0, it.id.indexOf('#')) + it.blocked.waitsFor];
+  return [isBlocked(it) && t.blocked(day(it.blocked.since)), other && `${nrOf(other)}: ${label(other)}`, it.taken && t.taken(it.taken.by, day(it.taken.since)),
     it.taken && it.status === 'look' && t.status.look, !it.taken && !it.verified && ['now', 'next'].includes(it.status) && isStarted(it) && t.started].filter(Boolean).map(x => ` · ${esc(x)}`).join('');
 }
 
@@ -243,7 +251,7 @@ function card(it) {
   const pic = it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : '';
   return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
     <summary><b dir="auto">${esc(it.title)}</b>
-      <small>${isUrgent(it) ? `<span class="urgent">${t.urgent}</span> ` : ''}${roadmap(it) ? `<span class="road" dir="auto">Roadmap: ${esc(roadmap(it))}</span> ` : ''}${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${progress(it)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}${(it.status === 'discuss' ? unread(it) : hasNews(it)) ? ` · <span class="new">${t.newComment}</span>` : ''}</small>
+      <small>${isUrgent(it) ? `<span class="urgent">${t.urgent}</span> ` : ''}${roadmap(it) ? `<span class="road" dir="auto">Roadmap: ${esc(roadmap(it))}</span> ` : ''}${projectName(it) ? `${esc(projectName(it))} ` : ''}${esc(nrOf(it))} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${progress(it)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}${(it.status === 'discuss' ? unread(it) : hasNews(it)) ? ` · <span class="new">${t.newComment}</span>` : ''}</small>
       ${it.status === 'testable' ? `<small class="build" dir="auto">${it.testIn ? `${t.testIn} ${esc(it.testIn)}` : `<span class="new">${t.noVersion}</span>`}</small>` : ''}
       <span class="badge${touched(it) ? ' set' : ''}">${touched(it) ? '→ ' + [d.act && t.act[d.act], (flagged(it) || d.urgent) && (d.urgent ? t.urgent : d.act && !KEEPS_URGENT.includes(d.act) ? '' : t.notUrgent)].filter(Boolean).join(' · ') : esc(label(it))}</span></summary>
     <div class="body">
@@ -260,13 +268,13 @@ function card(it) {
       <label>${t.note}<textarea dir="auto">${esc(d.note)}</textarea></label>
       <div class="acts">${actionsFor(it).map(a => `<button data-act="${a}" aria-pressed="${d.act === a}">${t.act[a]}</button>`).join('')}${['testable', 'done'].includes(it.status) ? '' : `<button class="fast" data-urgent aria-pressed="${!!d.urgent}">${t.urgent}</button>`}</div>
       <p class="hint" role="alert"></p>
-      <div class="dim"><a href="${esc(it.url)}" target="_blank" rel="noopener">${t.issue} ${esc(it.id)}</a>${it.discussion ? ` · <a href="${esc(it.discussion)}" target="_blank" rel="noopener">${t.discussion}</a>` : ''} · ${sourceHtml(it.source)}</div></div></details>`;
+      <div class="dim"><a href="${esc(it.url)}" target="_blank" rel="noopener">${t.issue} ${esc(nrOf(it))}</a>${it.discussion ? ` · <a href="${esc(it.discussion)}" target="_blank" rel="noopener">${t.discussion}</a>` : ''} · ${sourceHtml(it.source)}</div></div></details>`;
 }
 
 function renderTabs() {
-  const n = DATA.items.filter(unread).length, q = DATA.items.filter(i => isQuestion(i) && !view(i).act).length;
+  const mine = DATA.items.filter(inProject), n = mine.filter(unread).length, q = mine.filter(i => isQuestion(i) && !view(i).act).length;
   const red = { discuss: [n, t.unread(n)], blocked: [q, t.questions(q)] };
-  const count = k => DATA.items.filter(i => inTab(i, k) && !(YOURS.includes(k) && view(i).act)).length;
+  const count = k => mine.filter(i => inTab(i, k) && !(YOURS.includes(k) && view(i).act)).length;
   $('tabs').innerHTML = Object.keys(TABS).map(k =>
     `<button data-tab="${k}" aria-pressed="${k === tab}">${t.tabs[k]} ${count(k)}${red[k]?.[0] ? `<span class="count" role="img" aria-label="${red[k][1]}" title="${red[k][1]}">${red[k][0]}</span>` : ''}</button>`).join('');
   document.title = `${n ? `(${n}) ` : ''}Intake · ${DATA.project}`;
@@ -307,6 +315,7 @@ function decide(it, act, cardEl) {
 
 $('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openFirst(); render(); } };
 $('q').oninput = $('plat').onchange = render;
+$('proj').onchange = () => { showPlatforms(); remember(); firstTab(); openFirst(); render(); };
 $('list').addEventListener('toggle', e => { if (e.target.open) { openId = e.target.dataset.id; markRead(byId[openId]); if (e.target.getBoundingClientRect().top < 0) e.target.scrollIntoView(); } else if (openId === e.target.dataset.id) openId = null; }, true);
 $('list').addEventListener('input', e => {
   const id = e.target.closest('[data-id]').dataset.id;
@@ -335,7 +344,7 @@ $('list').addEventListener('click', e => {
     document.querySelector(`[data-id="${it.id}"] [data-urgent]`).focus({ preventScroll: true });
   }
 });
-$('discard').onclick = () => { if (confirm(t.sure)) { for (const id in drafts) online?.save(id, null, null); drafts = {}; persist(); render(); } };
+$('discard').onclick = () => { if (confirm(t.sure)) { for (const id in drafts) if (inProject(byId[id])) { online?.save(id, null, null); delete drafts[id]; } persist(); render(); } };
 $('copy').onclick = async () => {
   const decisions = Object.fromEntries(decided().map(([id]) => [id, decision(id)]));
   const text = `${t.lead}\n\n\`\`\`json\n${JSON.stringify({ project: DATA.project, decisions }, null, 2)}\n\`\`\`\n`;
@@ -346,7 +355,24 @@ $('copy').onclick = async () => {
 $('title').textContent = `Intake · ${DATA.project}`;
 $('q').placeholder = $('q').ariaLabel = t.search;
 $('plat').ariaLabel = t.all;
-$('plat').innerHTML = `<option value="">${t.all}</option>` + Object.keys(DATA.repos).map(p => `<option>${esc(p)}</option>`).join('');
+function showPlatforms() {
+  const repos = DATA.projects?.find(p => p.key === project())?.repos ?? DATA.repos;
+  $('plat').innerHTML = `<option value="">${t.all}</option>` + Object.keys(repos).map(p => `<option>${esc(p)}</option>`).join('');
+}
+// The choice comes from the address (?projekt=siddur), else from the last visit on this device.
+const PROJECT = 'intake:project';
+function remember() { try { localStorage.setItem(PROJECT, project()); } catch { /* same */ } }
+if (DATA.projects) {
+  let last = '';
+  try { last = localStorage.getItem(PROJECT) ?? ''; } catch { /* same */ }
+  const asked = new URLSearchParams(location.search).get('projekt') ?? last;
+  $('proj').ariaLabel = t.allProjects;
+  $('proj').innerHTML = `<option value="">${t.allProjects}</option>` + DATA.projects.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('');
+  $('proj').value = DATA.projects.some(p => p.key === asked) ? asked : '';
+  $('proj').hidden = false;
+}
+showPlatforms();
+firstTab();
 $('zoom').onclick = () => $('zoom').close();
 $('copy').hidden = !!online;
 $('discard').textContent = t.discard; $('copy').textContent = t.copy; $('dlgText').textContent = t.manual;

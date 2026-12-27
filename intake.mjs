@@ -283,6 +283,9 @@ export function toBody(it, image) {
   return `${it.desc.trim()}\n\n${[image, readable(it)].filter(Boolean).map(s => `${s}\n\n`).join('')}\`\`\`intake\n${JSON.stringify(fields, null, 2)}\n\`\`\`\n`;
 }
 
+// Every project has an area of its own in the online copy, named after it: "Siddur" -> projects/siddur.
+const areaOf = project => project.toLowerCase();
+
 function settings(dir) {
   const file = path.join(dir, 'intake.json');
   if (!fs.existsSync(file)) fail(`${file} not found — see "Start" in the README`);
@@ -294,6 +297,7 @@ function settings(dir) {
   if (config.discuss !== undefined && (!/^[\w.-]+\/[\w.-]+$/.test(config.discuss) || [config.repo, ...Object.values(config.repos)].includes(config.discuss))) fail('"discuss" must name a separate public repository without code (owner/name)');
   if (config.check !== undefined && !Object.entries(config.check).every(([p, script]) => Object.hasOwn(config.repos, p) && isText(script))) fail('"check" must map platforms from "repos" to a script, seen from the folder of intake.json');
   if (config.online !== undefined && !/^[a-z][a-z0-9-]+$/.test(config.online)) fail('"online" must be the ID of a Firebase project');
+  if (config.online !== undefined && !/^[a-z][a-z0-9-]*$/.test(areaOf(config.project))) fail('"project" names the area of the online copy, so it must consist of the letters a to z, digits and "-"');
   return config;
 }
 
@@ -760,7 +764,7 @@ function build(dir) {
 
 // The online copy lives in Firestore, where the rules of the project let only its owner read it. This side uses the owner's gcloud login.
 function firestore(dir) {
-  const { online } = settings(dir);
+  const { online, project } = settings(dir);
   if (!online) fail('"online" is missing in intake.json: the Firebase project of the private online copy');
   const emulator = process.env.FIRESTORE_EMULATOR_HOST;
   let token = 'owner';
@@ -768,7 +772,7 @@ function firestore(dir) {
     try { token = execFileSync('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); }
     catch (e) { fail(e.code === 'ENOENT' ? 'the online copy needs the Google Cloud CLI "gcloud"' : `gcloud: ${String(e.stderr || e.message).trim()} (log in with: gcloud auth login)`); }
   }
-  const root = `projects/${online}/databases/(default)/documents`;
+  const root = `projects/${online}/databases/(default)/documents`, area = `${root}/projects/${areaOf(project)}`;
   const call = async (url, body) => {
     const res = await fetch(`${emulator ? `http://${emulator}` : 'https://firestore.googleapis.com'}/v1/${url}`,
       { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
@@ -778,13 +782,13 @@ function firestore(dir) {
     return JSON.parse(text);
   };
   return {
-    name: doc => `${root}/projects/siddur/${doc}`,
+    name: doc => `${area}/${doc}`,
     commit: writes => call(`${root}:commit`, { writes }),
     async list(collection) {
       const docs = [];
       let next = '';
       do {
-        const page = await call(`${root}/projects/siddur/${collection}?pageSize=300${next && `&pageToken=${encodeURIComponent(next)}`}`);
+        const page = await call(`${area}/${collection}?pageSize=300${next && `&pageToken=${encodeURIComponent(next)}`}`);
         docs.push(...(page.documents ?? []));
         next = page.nextPageToken ?? '';
       } while (next);

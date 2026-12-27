@@ -1,6 +1,6 @@
 ---
 name: intake
-description: "Organises the GitHub issues of the Siddur apps - web, core, iOS, Android. Collects requests (chat, TestFlight, GitHub, screenshots, e-mail) as issues, refines each one into options with a recommendation and a before/after SVG, derives general rules, and builds one page on which the user decides if, when and how. Then writes the decisions to the issues and implements them. Triggers on: 'intake', 'new feedback', 'triage', 'what is still undecided', 'apply these decisions'."
+description: "Organises the GitHub issues of the Siddur and Chitas apps. Collects requests (chat, TestFlight, GitHub, screenshots, e-mail) as issues, refines each one into options with a recommendation and a before/after SVG, derives general rules, and builds one page on which the user decides if, when and how. Then writes the decisions to the issues and implements them. Triggers on: 'intake', 'new feedback', 'triage', 'what is still undecided', 'apply these decisions'."
 ---
 
 # Intake
