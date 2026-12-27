@@ -118,7 +118,7 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
 const DATA = JSON.parse(document.getElementById('data').textContent);
 const t = {
   tabs: { undecided: 'Offen', blocked: 'Blockiert', test: 'Zu testen', discuss: 'In Diskussion', planned: 'Geplant', later: 'Später', closed: 'Abgeschlossen' },
-  groups: { doing: 'In Bearbeitung', release: 'Wartet auf Release', now: 'Jetzt', next: 'Als Nächstes' },
+  groups: { doing: 'In Bearbeitung', unproven: 'Gebaut, Prüfung fehlt', release: 'Wartet auf Release', now: 'Jetzt', next: 'Als Nächstes' },
   status: { new: 'Offen', look: 'Varianten', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
   act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', look: 'Genauer ansehen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern', read: 'Gelesen' },
   readHint: 'Nichts zu tun, Status bleibt.', readNote: 'Eine Notiz gehört zu einer Entscheidung. Bitte einen der Knöpfe unten wählen.',
@@ -145,7 +145,7 @@ const isBlocked = it => !!it.blocked && ['new', 'now', 'next'].includes(it.statu
 const isQuestion = it => isBlocked(it) && it.blocked.waitsFor === 'owner';
 const inTab = (it, k) => (k === 'blocked' ? isBlocked(it) : TABS[k].includes(it.status) && !isBlocked(it)) || (k === 'undecided' && it.status !== 'discuss' && hasNews(it));
 const GROUPS = Object.keys(t.groups);
-const group = it => it.taken ? 'doing' : it.verified ? 'release' : it.status === 'next' ? 'next' : 'now';
+const group = it => it.unproven ? 'unproven' : it.taken ? 'doing' : it.verified ? 'release' : it.status === 'next' ? 'next' : 'now';
 const isStarted = it => /^Angefangen:[ \t]*\S/m.test(it.desc);
 const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', ...['look', 'discuss'].filter(a => a !== it.status), 'refine'];
 
@@ -166,7 +166,7 @@ const byId = Object.fromEntries(DATA.items.map(i => [i.id, i]));
 // The online copy (window.intakeOnline) keeps the drafts itself, so that they are the same on every device.
 const online = window.intakeOnline;
 const KEY = 'intake:' + DATA.project;
-const fingerprint = it => JSON.stringify({ ...it, svg: undefined, post: undefined, variants: undefined, comments: undefined, taken: undefined, pictures: undefined });
+const fingerprint = it => JSON.stringify({ ...it, svg: undefined, post: undefined, variants: undefined, comments: undefined, taken: undefined, unproven: undefined, pictures: undefined });
 let drafts = {};
 function restore() {
   let saved = {};
@@ -226,7 +226,7 @@ function sourceHtml(s) {
   return url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s);
 }
 
-const label = it => isBlocked(it) ? (isQuestion(it) ? t.question : t.waitsFor(it.blocked.waitsFor)) : it.taken ? t.groups.doing : it.status === 'new' && it.note ? t.act.refine : it.verified ? t.waits : t.status[it.status];
+const label = it => isBlocked(it) ? (isQuestion(it) ? t.question : t.waitsFor(it.blocked.waitsFor)) : it.unproven ? t.groups.unproven : it.taken ? t.groups.doing : it.status === 'new' && it.note ? t.act.refine : it.verified ? t.waits : t.status[it.status];
 const day = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 // Who works on it, or what it waits for and how far that is.
 function progress(it) {

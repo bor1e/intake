@@ -1009,3 +1009,35 @@ test('a merged pull request without a result is reported', t => {
   p.change(d => { d.issues[6].comments.push({ author: { login: 'bot' }, viewerDidAuthor: true, createdAt: '2026-12-23T09:00:00Z', body: '**Entscheidung: Nachbessern**' }); });
   assert.deepEqual(found(), []);
 });
+
+test('what is built but not handed in shows, also without a pull request and while somebody has it', t => {
+  const p = project(t);
+  const commit = (sha, text, date = '2026-12-23T08:00:00Z') => ({ sha: sha.padEnd(40, '0'), text, date });
+  const commits = (ios, android = []) => p.change(d => { d.commits = { 'beispiel/siddur-ios': ios, 'beispiel/siddur-android': android }; });
+  const checks = () => [...p.run(['build']).stderr.matchAll(/CHECK (#\d+): ((?:merged|built) in [^:.]*)/g)].map(m => `${m[1]} ${m[2]}`);
+  const unproven = nr => p.page().items.find(i => i.id === `#${nr}`).unproven;
+  p.run(['apply', '-'], paste(Object.fromEntries([5, 7].map(n => [`#${n}`, { from: 'new', status: 'now', choice: item(n).options[0] }]))));
+
+  commits([commit('aaaaaaa', 'docs: Plan\n\nRefs beispiel/siddur-core#7'), commit('bbbbbbb', 'feat: Widget\n\nRefs beispiel/siddur-core#5')]);
+  assert.deepEqual(checks(), ['#5 merged in siddur-ios bbbbbbb, but nobody handed it in']);
+  assert.equal(unproven(5), undefined); // Android is missing
+  p.run(['take', '5', 'Widget']);
+  assert.deepEqual(checks(), []);
+
+  commits([commit('bbbbbbb', 'feat: Widget\n\nRefs beispiel/siddur-core#5'), commit('ccccccc', 'fix: Name\n\nRefs beispiel/siddur-core#7')], [commit('ddddddd', 'feat: Widget\n\nRefs beispiel/siddur-core#5')]);
+  assert.deepEqual(checks(), ['#5 built in siddur-ios bbbbbbb, siddur-android ddddddd, but "Widget" has not handed it in, taken since 2026-12-22', '#7 merged in siddur-ios ccccccc, but nobody handed it in']);
+  assert.deepEqual([unproven(5), unproven(7), unproven(6)], [true, true, undefined]);
+  const brief = p.run(['brief']).stdout;
+  assert.match(brief, /Taken by "Widget"[^\n]*\nBuilt already in siddur-ios bbbbbbb, siddur-android ddddddd: look whether it is finished/);
+  assert.match(brief, /## Built, proof missing \(1\)[^\n]*\n\nBuilt already in siddur-ios ccccccc[^\n]*\n### #7[\s\S]*## Implement now \(0\)/);
+  assert.doesNotMatch(brief, /Nothing is left/);
+
+  // "Nachbessern": what was built before does not count, what came after does.
+  p.change(d => { d.issues[6].comments.push({ author: { login: 'bot' }, viewerDidAuthor: true, createdAt: '2026-12-23T09:00:00Z', body: '**Entscheidung: Nachbessern**' }); });
+  assert.deepEqual(checks().filter(c => c.startsWith('#7')), []);
+  commits([commit('eeeeeee', 'fix: Name\n\nRefs beispiel/siddur-core#7', '2026-12-23T10:00:00Z')]);
+  assert.deepEqual(checks(), ['#7 merged in siddur-ios eeeeeee, but nobody handed it in']);
+  assert.equal(p.run(['update', '-'], [{ id: '#7', result: proof({ 'Testen in': undefined }) }]).status, 0);
+  assert.deepEqual(checks(), []);
+  assert.equal(unproven(7), undefined);
+});

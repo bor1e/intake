@@ -42,6 +42,9 @@ const isStarted = it => !!line(it.desc, 'Angefangen');
 // One comment by the agent at work. The request is taken as long as the comment is there; of several, the first counts.
 const TAKEN = /^\*\*Übernommen: (.+)\*\*$/;
 const isTaken = ({ claims, item: it }) => claims.length > 0 && (['now', 'look'].includes(it.status) || isUrgent(it));
+// On the main branch for every platform, but nobody proved it: no work to do any more, and nothing to test yet.
+const isUnproven = ({ merged, item: it }, repos) => it.status === 'now' && !isVerified(it) && !isBlocked(it) && it.platforms.length > 0 && it.platforms.every(p => merged.some(m => m.repo === repos[p]));
+const where = merged => merged.filter((m, i) => merged.findIndex(o => o.repo === m.repo) === i).map(m => m.name).join(', '); // the first of each repository
 const urgentComment = on => on ? '**Eilig**\n\nDie Lösung wird schon vorbereitet. Übernommen wird sie erst nach der Entscheidung.' : '**Nicht mehr eilig**';
 // Comments written by intake itself. The page shows only what people add.
 const OWN_COMMENT = /^\*\*(Entscheidung: |Umgesetzt, bitte prüfen\*\*|Öffentliche Diskussion\*\*|Varianten zur Auswahl\*\*|Screenshots\*\*|Eilig\*\*|Nicht mehr eilig\*\*|Lösung vorbereitet, bitte entscheiden\*\*|Geprüft, wartet auf Release\*\*|Übernommen: )/;
@@ -258,7 +261,9 @@ export function fromIssue(issue, repos) {
   // Somebody who reports with a finished SVG has put it into the text: it needs no copy by intake.
   const ownSvg = /(?:!\[(?!Intake: )[^\]\n]*\]\(|<img\b[^>]*\bsrc=")[^)"\s]+\.svg\b/.test(raw);
   const compared = all.some(c => c.viewerDidAuthor && c.body.startsWith('**Varianten zur Auswahl**'));
-  const meta = { claims, merged: issue.merged ?? [], reworked: !!decision?.body.startsWith('**Entscheidung: Nachbessern**'), labels, closed, image, ownSvg, pictures, shots, compared, readable: raw.match(READABLE)?.at(-1).trim() ?? '', decidedAt: knownUntil, newest: all.map(c => c.createdAt).sort().at(-1), waiting, unanswered: people(unanswered), postImage: all.some(c => c.body.includes('![Intake: nach der Umsetzung]')), item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
+  // After "Nachbessern" only what came later counts.
+  const merged = (issue.merged ?? []).filter(m => !decision?.body.startsWith('**Entscheidung: Nachbessern**') || m.date > lastDecision);
+  const meta = { claims, merged, labels, closed, image, ownSvg, pictures, shots, compared, readable: raw.match(READABLE)?.at(-1).trim() ?? '', decidedAt: knownUntil, newest: all.map(c => c.createdAt).sort().at(-1), waiting, unanswered: people(unanswered), postImage: all.some(c => c.body.includes('![Intake: nach der Umsetzung]')), item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
   const block = [...body.matchAll(FENCE)].at(-1);
   if (!block) return meta;
   let fields;
@@ -303,35 +308,57 @@ function load(dir) {
   const issues = parse(demo ? fs.readFileSync(saved, 'utf8') : gh(['issue', 'list', '-R', config.repo, '--state', 'all', '--limit', String(limit),
     '--json', FIELDS]), 'issue list');
   if (issues.length === limit) fail(`more than ${limit} issues; the list would be incomplete`);
-  if (!demo) addPullComments(config, issues);
+  if (!demo) { addPullComments(config, issues); addCommits(config, issues); }
   const entries = issues.sort((a, b) => a.number - b.number).map(i => fromIssue(i, config.repos));
   for (const e of entries) if (e.problem) console.error(`CHECK ${e.item.id}: ${e.problem}`);
   for (const e of entries) if (!e.problem && e.labels.includes(URGENT) && !isUrgent(e.item)) console.error(`CHECK ${e.item.id}: somebody labelled it ${URGENT} on GitHub: ask the user whether it is urgent`);
-  for (const { item: it, merged, reworked, ...e } of entries) if (merged.length && it.status === 'now' && !it.result && !reworked && !isBlocked(it) && !isTaken({ ...e, item: it })) console.error(`CHECK ${it.id}: merged in ${merged.join(', ')}, but nobody handed it in. Look whether it is finished before you build anything: then prove it and hand it in (SKILL.md, step 5)`);
+  for (const e of entries) {
+    const { item: it, merged, claims } = e;
+    if (isTaken(e)) { if (isUnproven(e, config.repos)) console.error(`CHECK ${it.id}: built in ${where(merged)}, but "${claims[0].by}" has not handed it in, taken since ${claims[0].since}. If that is you, prove it and hand it in now (SKILL.md, step 5); otherwise tell the user`); }
+    else if (merged.length && it.status === 'now' && !isVerified(it) && !isBlocked(it)) console.error(`CHECK ${it.id}: merged in ${where(merged)}, but nobody handed it in. Look whether it is finished before you build anything: then prove it and hand it in (SKILL.md, step 5)`);
+  }
   if (config.discuss && !demo) loadDiscussions(config.discuss, entries);
   return { ...config, demo, entries, items: entries.map(e => e.item) };
 }
 
 const PULLS = `query($owner: String!, $name: String!, $endCursor: String) { repository(owner: $owner, name: $name) {
-  pullRequests(first: 50, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { number title url state body
+  pullRequests(first: 50, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { number title url state body mergedAt
     comments(last: 50) { nodes { ...c } }
     reviews(last: 30) { nodes { ...c comments(first: 30) { nodes { ...c path } } } } } } } }
   fragment c on Comment { author { login __typename } body createdAt viewerDidAuthor }`;
 
 // A merged pull request says on its line "Refs …" what it did; elsewhere it may only mention an issue.
 const REFS = /^(?:refs?|close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b.*$/gim;
+const escaped = s => s.replace(/[.]/g, '\\.');
+const numbers = (text, regex) => [...text.matchAll(regex)].map(m => Number(m[1]));
+function didWhat(text, from, repo) {
+  const refs = text.match(REFS)?.join('\n') ?? '';
+  return [...numbers(refs, new RegExp(`(?<![\\w.-])${escaped(repo)}(?:#|/issues/)(\\d+)`, 'g')), ...(from === repo ? numbers(refs, /(?<![\w/.-])#(\d+)/g) : [])];
+}
+
+// Not everything comes through a pull request. Asked only while something is decided and not handed in, and no further back than that.
+function addCommits({ repo, repos }, issues) {
+  const open = issues.filter(i => i.state === 'OPEN' && i.labels.some(l => l.name === 'intake:now'));
+  if (!open.length) return;
+  const since = open.map(i => i.createdAt).sort()[0];
+  for (const from of new Set([repo, ...Object.values(repos)])) {
+    const lines = gh(['api', `repos/${from}/commits?since=${since}&per_page=100`, '--paginate', '--jq', '.[] | { sha, text: .commit.message, date: .commit.committer.date }']).split('\n').filter(Boolean);
+    for (const { sha, text, date } of lines.map(l => parse(l, `commits of ${from}`))) {
+      if (!/^(feat|fix|perf|refactor)\b/.test(text)) continue; // a plan or release notes build nothing
+      const did = didWhat(text, from, repo);
+      for (const i of open) if (did.includes(i.number)) (i.merged ??= []).push({ repo: from, name: `${from.split('/')[1]} ${sha.slice(0, 7)}`, date });
+    }
+  }
+}
 
 // Comments on a pull request count as comments on the request it belongs to: one of them names the other.
 function addPullComments({ repo, repos }, issues) {
-  const escaped = s => s.replace(/[.]/g, '\\.');
-  const numbers = (text, regex) => [...text.matchAll(regex)].map(m => Number(m[1]));
   for (const from of new Set([repo, ...Object.values(repos)])) {
     const [owner, name] = from.split('/');
     const lines = gh(['api', 'graphql', '--paginate', '-f', `query=${PULLS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '--jq', '.data.repository.pullRequests.nodes[]']).split('\n').filter(Boolean);
     for (const pr of lines.map(l => parse(l, `pull requests of ${from}`))) {
-      const refs = pr.state === 'MERGED' ? `${pr.title}\n${pr.body}`.match(REFS)?.join('\n') ?? '' : '';
-      const did = [...numbers(refs, new RegExp(`(?<![\\w.-])${escaped(repo)}(?:#|/issues/)(\\d+)`, 'g')), ...(from === repo ? numbers(refs, /(?<![\w/.-])#(\d+)/g) : [])];
-      for (const i of issues) if (did.includes(i.number)) (i.merged ??= []).push(`${name}#${pr.number}`);
+      const did = pr.state === 'MERGED' ? didWhat(`${pr.title}\n${pr.body}`, from, repo) : [];
+      for (const i of issues) if (did.includes(i.number)) (i.merged ??= []).push({ repo: from, name: `${name}#${pr.number}`, date: pr.mergedAt });
       const comments = [...pr.comments.nodes, ...pr.reviews.nodes.flatMap(r => [r, ...r.comments.nodes])]
         .filter(c => c.body.trim() && c.author?.__typename !== 'Bot')
         .map(c => ({ ...c, body: c.path ? `${c.path}:\n${c.body}` : c.body, via: ` (PR ${name}#${pr.number})` }));
@@ -717,7 +744,7 @@ function build(dir) {
     const pictures = open ? entries[n].shots.map(s => [s.text, path.join(dir, 'svg', s.file)]).map(([text, f]) => ({ text, ...(fs.existsSync(f) && { src: photo(f) }) })) : [];
     const shots = ['new', 'discuss'].includes(it.status) ? (it.options ?? []).map((_, i) => variantPath(dir, it.id, i + 1)).filter(f => fs.existsSync(f)) : [];
     const variants = shots.length && shots.length === it.options.length ? { variants: shots.map(f => `data:image/jpeg;base64,${fs.readFileSync(f, 'base64')}`) } : {};
-    const more = { ...variants, ...(pictures.length && { pictures }), ...(isVerified(it) && { verified: true }), ...(it.status === 'testable' && { testIn: line(it.result, 'Testen in') }), ...(isTaken(entries[n]) && { taken: { by: entries[n].claims[0].by, since: entries[n].claims[0].since } }) };
+    const more = { ...variants, ...(pictures.length && { pictures }), ...(isVerified(it) && { verified: true }), ...(it.status === 'testable' && { testIn: line(it.result, 'Testen in') }), ...(isTaken(entries[n]) && { taken: { by: entries[n].claims[0].by, since: entries[n].claims[0].since } }), ...(isUnproven(entries[n], repos) && { unproven: true }) };
     return show ? { ...it, svg: svgDataUri(file), post, ...more } : { ...it, ...more };
   });
   const json = JSON.stringify({ project, repos, items }).replace(/</g, '\\u003c');
@@ -927,7 +954,9 @@ function brief(dir, { project, repos, items, entries, discuss, check: scripts } 
 
   const refine = by('new').filter(i => i.note);
   const waiting = by('now').filter(isVerified);
-  const now = by('now').filter(i => !isVerified(i)).sort((a, b) => isStarted(b) - isStarted(a) || (b.type === 'rule') - (a.type === 'rule')); // rules shape the other fixes
+  const unproven = entries.filter(e => isUnproven(e, repos)), built = e => `Built already in ${where(e.merged)}: look whether it is finished, then prove it and hand it in instead of building it again`;
+  const proveFirst = unproven.filter(e => by('now').includes(e.item));
+  const now = by('now').filter(i => !isVerified(i) && !proveFirst.some(e => e.item === i)).sort((a, b) => isStarted(b) - isStarted(a) || (b.type === 'rule') - (a.type === 'rule')); // rules shape the other fixes
   const next = by('next');
   const news = items.filter(i => i.status !== 'discuss' && newComments(i).length);
   const answer = entries.filter(e => e.waiting.length);
@@ -945,7 +974,7 @@ function brief(dir, { project, repos, items, entries, discuss, check: scripts } 
     ...prepare.flatMap(i => ['NOT DECIDED: prepare the fix as a draft pull request, do not merge it', ...full(i)]),
     ...urgent.filter(isPrepared).map(i => `- ${i.id} ${i.title} · prepared, waits for the user's decision`),
     `## Taken (${taken.length}): go on only if the name is yours`, '',
-    ...taken.flatMap(e => [`Taken by "${e.claims[0].by}" since ${e.claims[0].since}`, ...full(e.item)]),
+    ...taken.flatMap(e => [`Taken by "${e.claims[0].by}" since ${e.claims[0].since}`, ...(unproven.includes(e) ? [built(e)] : []), ...full(e.item)]),
     `## Blocked, do not start (${blocked.length})`, '',
     ...blocked.map(i => `- ${i.id} ${i.title} · ${waitsFor(i)}`), '',
     `## New comments since the decision (${news.length}): sort them (SKILL.md, step 1)`, '',
@@ -961,6 +990,8 @@ function brief(dir, { project, repos, items, entries, discuss, check: scripts } 
     ...publish.flatMap(full),
     `## In discussion, do not start (${talking.length})`, '',
     ...talking.map(i => `- ${i.id} ${i.title} · ${i.discussion}${newComments(i).length ? ` · new comments: ${newComments(i).length}` : ''}`), '',
+    `## Built, proof missing (${proveFirst.length}): before anything new (SKILL.md, step 5)`, '',
+    ...proveFirst.flatMap(e => [built(e), ...full(e.item)]),
     `## Implement now (${now.length})`, '',
     ...(now.length && scripts ? ['When all of them are in, and before the release: `intake check`, once for all (SKILL.md, step 5).', ''] : []),
     ...now.flatMap(full),
@@ -968,7 +999,7 @@ function brief(dir, { project, repos, items, entries, discuss, check: scripts } 
     ...waiting.map(i => `- ${i.id} ${i.title} · ${line(i.result, 'Geht')}`), '',
     `## Next, do not start yet (${next.length})`, '',
     ...next.map(i => `- ${i.id} ${i.title}`),
-    ...(!now.length && !prepare.length && !finish.length && next.length ? ['', `Nothing is left to implement. Ask the user once whether to start with ${next[0].id}, and name first what waits for them: ${blocked.filter(i => i.blocked.waitsFor === 'owner').length} questions, ${items.filter(i => i.status === 'new' && free(i)).length} undecided, ${by('testable').length} to test.`] : [])
+    ...(!now.length && !proveFirst.length && !prepare.length && !finish.length && next.length ? ['', `Nothing is left to implement. Ask the user once whether to start with ${next[0].id}, and name first what waits for them: ${blocked.filter(i => i.blocked.waitsFor === 'owner').length} questions, ${items.filter(i => i.status === 'new' && free(i)).length} undecided, ${by('testable').length} to test.`] : [])
   ].join('\n'));
 }
 

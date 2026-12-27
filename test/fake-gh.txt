@@ -33,6 +33,12 @@ if (group === 'api') {
     console.log(commits.includes(compare[2]) ? 'ahead' : 'behind');
     process.exit(0);
   }
+  // What is on the main branch: { "owner/name": [{ sha, text, date }] }
+  const commits = cmd.match(/^repos\/(.+)\/commits\?since=/);
+  if (commits) {
+    console.log((db.commits?.[commits[1]] ?? []).map(c => JSON.stringify(c)).join('\n'));
+    process.exit(0);
+  }
   const [owner, name] = ['owner', 'name'].map(k => all('-f').find(a => a.startsWith(`${k}=`)).slice(k.length + 1));
   console.log((db.pulls?.[`${owner}/${name}`] ?? []).map(p => JSON.stringify(p)).join('\n'));
   process.exit(0);

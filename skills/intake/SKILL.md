@@ -7,6 +7,8 @@ description: "Organises the GitHub issues of the Siddur apps - web, core, iOS, A
 
 You collect and refine. The user decides. You implement only what the user decided to do now.
 
+**Every request takes the same road, an urgent one too:** issue (`add`) → decision → `take` → build → `check` → hand in (`update`) → release → `testable`. Never build anything that has no issue. This takes minutes and holds nothing up: if the user says in the chat that it should be done now, those words are the decision, and you go on at once. A correction to the request you are working on belongs to that request. A request is finished when it is handed in, not when it is merged or released.
+
 Every request is one GitHub issue in the repository named as `repo` in `docs/intake/intake.json` of the core repository. There is no second list. Write titles, descriptions, questions and options in German.
 
 - The issue text is the description. At its end stands one block that starts with ```` ```intake ```` and holds source, question, options, choice, note and result as JSON.
@@ -81,6 +83,7 @@ Some reports say not only what is wrong, but what to do with the request. Act on
 | „closer look“, „genauer ansehen“, „zeig mir Varianten“, mark `look` | `look` | build 2–3 versions and show their screenshots: "Genauer ansehen" in step 4 |
 | „v2“, „Roadmap“, „nächste Version“, „Feature für später“, marks `v2`, `roadmap` | `later` | put it on the roadmap: a line `Roadmap: v2` in `desc`, above the `Abnahme` with an empty line between; `Roadmap: offen` if no version is named |
 | „frag die anderen“, „zur Diskussion“ | `discuss` | prepare the public text: "Zur Diskussion" in step 4 |
+| „mach das“, „setz das um“, „start the implementation“ | `now` | `add`, `apply`, `take`, then build it (step 5). „… und release es“ is also the approval for the release that carries it |
 | „eilig“, „dringend“, mark `urgent` | none | from the user: `"urgent": true` in `add` or `update`, then "Fast lane"; from others: ask |
 
 - **The user wrote it** (as the reporter, in the chat, in a note): their words count like the click on the page. Create the issue as usual, then run `intake apply` with their words as the note, and tell them in one line what you set:
@@ -233,7 +236,7 @@ Never decide for the user and never fill in `choice`. Their own words in a repor
 
 ### Fast lane
 
-Only the user makes a request urgent: with **Eilig** on the page or in their own report in the feedback chat, or by telling you. Then pass `"urgent": true` to `add` or `update`. Never set it on your own; if a request looks urgent to you (crash, app unusable, wrong or missing prayer text, wrong times, lost data), say so in one line and ask. Urgent requests come before all other work, one at a time. Collect only what is needed to start; you may refine the text later.
+Only the user makes a request urgent: with **Eilig** on the page or in their own report in the feedback chat, or by telling you. Then pass `"urgent": true` to `add` or `update`. Never set it on your own; if a request looks urgent to you (crash, app unusable, wrong or missing prayer text, wrong times, lost data), say so in one line and ask. Urgent requests come before all other work, one at a time. The issue comes first here, too, with only what is needed to start; you may refine the text later.
 
 **Not decided yet:** prepare the fix, so that the user only has to approve it.
 
@@ -292,7 +295,7 @@ Do not wait in the chat, and do not guess. Push your work to its branch, note th
 
 | `blocked` | When | How it ends |
 |---|---|---|
-| `"owner"` | you need a decision by the user: one new question with 2–4 options | the user decides again |
+| `"owner"` | you need a decision by the user, also when you were asked to look into something and the answer is there: one new question with 2–4 options | the user decides again |
 | `"Rabbiner"`, or another person | somebody outside has to answer; also for undecided requests | the user writes the answer and decides |
 | `"#33"` | another request has to be finished first | when #33 is finished, clear it with `"blocked": null`; the brief says so |
 
@@ -301,6 +304,16 @@ Do not wait in the chat, and do not guess. Push your work to its branch, note th
 - Then take the next request. After the answer it stands at the top of **Implement now**, for you or anybody else: continue on the branch it names.
 - **Not a reason to stop:** a technical problem, such as a failing test; something the request, the rules or the feature set already answer; a detail that is easy to change later. Take your recommendation there and say so in the `result`.
 - When asked for the questions to the rabbi, collect all open ones into one message, without names, e-mail addresses and private screenshots. The user sends it.
+
+### When only a person can check it
+
+Some things no agent can prove: how VoiceOver sounds, a real phone in the hand, a notification on a Friday afternoon, a login with a real account, a licence, halacha. Never call them proven, and never leave the request lying without a word:
+
+- **You know it before the decision:** say so in a last line of the `Abnahme`, so that the user decides with it in view: `Von Hand: Mitteilung am Freitag vor Schabbat, auf einem echten iPhone`.
+- **It turns up later, and the `Abnahme` passes without it:** hand the fix in, and write what is left into `Nicht geprüft`: what, who, when.
+- **It turns up later, and the `Abnahme` needs it:** `"blocked": "owner"`, with the ways to handle it as options, for example that the user tries it, or that another check is enough.
+
+Each time tell the user in one line in the chat as well.
 
 ### Work through the brief
 
@@ -347,8 +360,9 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
 8. Hand it in with `intake update`; it refuses a `result` that lacks a line or a platform, or a commit that was not part of a passed `intake check`, and posts the result and the picture as a comment. Then build the page and give it to the user.
    - **Not released yet:** only the `result`, without `Testen in` and without a `status`. The request stands under **Geplant**, **Wartet auf Release**, and the brief lists it apart, so that nobody builds it twice.
    - **Released:** the same `result` with `Testen in`, and `"status": "testable"`. `update` asks GitHub whether that version contains the commit. Wait until the build can be installed. A `core` change reaches the user inside the apps: name the app versions that carry it as well.
+   - **A batch ends with the walk and the handing in, not with the merge:** do both before a release starts and before you stop. You are finished when the brief shows nothing of yours under **Taken** or **Built, proof missing**.
    - Never ask the user for **Passt** before that. After **Nachbessern**, prove it again: the `Abnahme` missed what the user saw, so add that to its lines first. Take a new screenshot.
 
-If `build` or `brief` prints `CHECK #7: merged in …`, somebody built it and did not hand it in. Look whether it is finished, then prove it and hand it in instead of building it again.
+If `build` or `brief` prints `CHECK #7: merged in …` or `built in …`, somebody built it and did not hand it in; the page shows it under **Gebaut, Prüfung fehlt** once every platform has it. Look whether it is finished, then prove it and hand it in instead of building it again. If it is taken by somebody else, only tell the user.
 
-Do not start anything under **Blocked**, **Next** or **In discussion**. When nothing is left under **Implement now**, ask the user once whether to go on with the first one under **Next**, and name first what waits for them; the brief has the numbers. Their yes is the decision **Jetzt** for that request: write it with `intake apply` before you take it.
+Do not start anything under **Blocked**, **Next** or **In discussion**. When nothing is left under **Built, proof missing** and **Implement now**, ask the user once whether to go on with the first one under **Next**, and name first what waits for them; the brief has the numbers. Their yes is the decision **Jetzt** for that request: write it with `intake apply` before you take it.

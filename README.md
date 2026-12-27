@@ -92,7 +92,9 @@ now ──▶ testable ──▶ done                    built, proven and relea
 
 The status answers "if" and "when" together, so there is no separate priority or horizon. "How" is the chosen option plus your note. A request meant for a certain version, say v2, is `later` and carries the line `Roadmap: v2`, which the page shows and finds.
 
-The first three tabs of the page need you: **Offen**, **Blockiert** and **Zu testen**. Their numbers go down as you decide. **Geplant** shows in four groups who works on what, what waits for a release, what is free and what comes next.
+The first three tabs of the page need you: **Offen**, **Blockiert** and **Zu testen**. Their numbers go down as you decide. **Geplant** shows in five groups who works on what, what is built but not proven yet, what waits for a release, what is free and what comes next.
+
+Every request takes this way, an urgent one too: nothing is built without an issue. If you say in the chat that something should be done now, that is your decision, and the agent starts at once.
 
 You can also decide in the report itself: if you write "closer look" there, the agent builds versions to compare; if you write "v2" or "roadmap", it puts the request on the roadmap under **Später**. It tells you what it set. The same words from somebody else decide nothing; the agent only tells you about them.
 
@@ -102,7 +104,9 @@ An agent takes a request before it starts, and the page shows its name under **I
 
 If an agent cannot go on, it saves its work, asks one question and takes something else. The request moves to **Blockiert**, with **Frage an dich** or **Wartet auf: …** for another person or another request. The red number counts the questions for you. You answer with the usual buttons: **Jetzt** means go on, and every decision ends the block. What you decided before stays in the text as `Entschieden: …`.
 
-`build` also reports requests that a merged pull request names (`Refs …`), but nobody handed in.
+`build` also reports requests that a merged pull request or a commit on the main branch names (`Refs …`), but nobody handed in, also while an agent still has them. Once every platform has the change, they stand under **Gebaut, Prüfung fehlt** instead of **In Bearbeitung** or **Jetzt**.
+
+What only a person can check, for example on a real phone or on a Friday afternoon, stands in the request as `Von Hand: …` before you decide, or comes to you as a question.
 
 GitHub has no real lock. Two agents within the same second can, in rare cases, both believe that they were first; they look again before they push.
 
