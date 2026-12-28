@@ -26,7 +26,7 @@ function project(t, { list = issues(), settings = config(), labels = ['bug', 'en
   fs.writeFileSync(path.join(dir, 'intake.json'), JSON.stringify(settings));
   const file = path.join(dir, 'db.json');
   const all = [...new Set([...labels, ...list.flatMap(i => i.labels.map(l => l.name))])];
-  fs.writeFileSync(file, JSON.stringify({ issues: list, labels: all, releases: { 'beispiel/siddur-ios': { 'v1.3.0': ['4f1c2ab'] }, 'beispiel/siddur-web': { 'v1.3.0': ['4f1c2ab'] }, 'beispiel/siddur-android': { 'v1.2.0': ['9d03e7c'] } } }));
+  fs.writeFileSync(file, JSON.stringify({ issues: list, labels: all, releases: { 'beispiel/siddur-ios': { 'v1.3.0': ['4f1c2ab'], main: ['4f1c2ab'] }, 'beispiel/siddur-web': { 'v1.3.0': ['4f1c2ab'], main: ['4f1c2ab'] }, 'beispiel/siddur-android': { 'v1.2.0': ['9d03e7c'], main: ['9d03e7c'] } } }));
   const db = () => JSON.parse(fs.readFileSync(file, 'utf8'));
   return {
     dir, db,
@@ -387,6 +387,32 @@ test('the online copy holds the page and gives the decisions back', async t => {
   assert.equal(docs.has(name('intake_page/3')), false);
   assert.match((await run('apply', 'online')).out, /No decisions/);
 
+  // A release takes along what waits for it, on all its platforms and once the build can be installed.
+  const ago = minutes => new Date(Date.now() - minutes * 60_000).toISOString();
+  p.change(d => { d.issues.push({ ...d.issues[4], number: 50, title: 'Beide Apps', url: 'https://github.com/beispiel/siddur-core/issues/50', labels: ['bug', 'ios', 'android', 'intake:now'].map(name => ({ name })), comments: [],
+    body: toBody({ desc: `Kaputt.\n\n${ACCEPT}`, source: 'Chat', result: proof({ 'Testen in': undefined, 'Geht': 'iOS 4f1c2ab auf iPad (Simulator), Android 9d03e7c auf Tablet (Emulator)' }) }) }); });
+  p.change(d => { d.issues.push({ ...d.issues.at(-1), number: 51, title: 'Nur Korpus', labels: ['bug', 'core', 'intake:now'].map(name => ({ name })),
+    body: toBody({ desc: `Kaputt.\n\n${ACCEPT}`, source: 'Chat', result: proof({ 'Testen in': undefined, 'Geht': 'core 7777777 auf iPad (Simulator)' }) }) }); });
+  p.change(d => { d.releases['beispiel/siddur-core'] = { 'v2.0.0': ['7777777'], main: ['7777777'] }; });
+  p.change(d => { d.latest = { 'beispiel/siddur-ios': { tag: 'v1.3.0', at: ago(90) } }; });
+  assert.equal((await run('publish')).status, 0);
+  assert.equal(p.item(50).status, 'now'); // Android has no release yet
+  p.change(d => { d.latest['beispiel/siddur-android'] = { tag: 'v1.2.0', at: ago(5) }; d.latest['beispiel/siddur-core'] = { tag: 'v2.0.0', at: ago(90) }; });
+  const soon = await run('publish');
+  assert.match(soon.out, /Released, but maybe not ready to install yet: #50\. Publish again after \d\d:\d\d/);
+  assert.equal(p.item(50).status, 'now');
+  p.change(d => { d.latest['beispiel/siddur-android'].at = ago(31); });
+  const moved = await run('publish');
+  assert.match(moved.out, /#50 can be tested in iOS 1\.3\.0 \(TestFlight\), Android 1\.2\.0 \(interner Test\)/);
+  assert.equal(p.item(50).status, 'testable');
+  assert.match(p.item(50).result, /gleich breit\nTesten in: iOS 1\.3\.0 \(TestFlight\), Android 1\.2\.0 \(interner Test\)\nVorher: /);
+  assert.match(p.issue(50).comments.at(-1).body, /^\*\*Umgesetzt, bitte prüfen\*\*\n\nSo testest du/);
+  assert.match(page(), /"testIn":"iOS 1\.3\.0/); // the page that goes online knows it already
+  // The text reaches people inside the apps, and GitHub cannot tell which version carries it.
+  assert.match(moved.out, /CHECK #51: core 2\.0\.0 contains it\. Name the app versions that carry it/);
+  assert.equal(p.item(51).status, 'now');
+  assert.doesNotMatch((await run('publish')).out, /#50 can be tested/); // once
+
   draft(7, { from: 'new', status: 'later', note: 'Vom Handy' });
   draft(6, null); // only begun
   draft(4, { from: 'new', status: 'now', note: 'Veraltet' });
@@ -697,27 +723,40 @@ test('nothing becomes testable without a proof', t => {
   assert.equal(p.item(7).status, 'testable');
 });
 
-test('a fix needs a passed walk through the app, one for all fixes', t => {
+test('a fix is handed in without a walk, but only from the main branch', t => {
+  const p = project(t, { settings: { ...config(), check: { ios: 'app/walk.sh' } } });
+  p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] } }));
+  const hand = commit => p.run(['update', '-'], [{ id: '#7', result: proof({ 'Testen in': undefined, 'Geht': `iOS ${commit} auf iPad (Simulator)` }) }]);
+  assert.match(hand('abcdef1').stderr, /#7: ios abcdef1 is not on the main branch/); // still on a pull request
+  assert.equal(p.item(7).result, undefined);
+  assert.equal(hand('4f1c2ab').status, 0);
+  assert.match(p.issue(7).comments.at(-1).body, /^\*\*Gebaut, wartet auf Release\*\*/); // nobody has walked yet, so it does not say "geprüft"
+});
+
+test('the walk clears a release only if nothing built is missing its proof', t => {
   const p = project(t, { settings: { ...config(), check: { ios: 'app/walk.sh' } } });
   const app = path.join(p.dir, 'app');
   const git = (...args) => spawnSync('git', ['-C', app, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).stdout.trim();
-  const commit = script => { fs.writeFileSync(path.join(app, 'walk.sh'), `#!/bin/sh\n${script}\n`, { mode: 0o755 }); git('add', '.'); git('commit', '-qm', 'x'); return git('rev-parse', 'HEAD').slice(0, 7); };
+  const commit = script => { fs.writeFileSync(path.join(app, 'walk.sh'), `#!/bin/sh\n${script}\n`, { mode: 0o755 }); git('add', '.'); git('commit', '-qm', 'x'); };
   fs.mkdirSync(app);
   git('init', '-q');
-  const fix = commit('echo walking; exit 1');
-  p.change(d => { d.releases['beispiel/siddur-ios']['v1.3.0'] = [fix]; });
+  commit('echo walking; exit 1');
   p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0] } }));
-  assert.match(p.run(['brief']).stdout, /before the release: `intake check`/);
-  const hand = () => p.run(['update', '-'], [{ id: '#7', status: 'testable', result: proof({ 'Geht': `iOS ${fix} auf iPad (Simulator)` }) }]);
+  assert.match(p.run(['brief']).stdout, /for a release: `intake check`/);
 
-  assert.match(hand().stderr, /#7: ios \w+ was not part of a passed walk/);
+  p.change(d => { d.commits = { 'beispiel/siddur-ios': [{ sha: 'c'.repeat(40), text: 'fix: Name\n\nRefs beispiel/siddur-core#7', date: '2026-12-23T08:00:00Z' }] }; });
+  const early = p.run(['check']);
+  assert.match(early.stderr, /#7 .* is built, but not handed in/);
+  assert.equal(early.status, 1);
+  assert.doesNotMatch(early.stdout, /walking/); // it says so before the walk, not after it
+  assert.equal(p.run(['update', '-'], [{ id: '#7', result: proof({ 'Testen in': undefined }) }]).status, 0);
+
   const red = p.run(['check']);
   assert.match(red.stdout, /walking/);
   assert.match(red.stderr, /not passed: ios/);
   assert.equal(p.db().statuses, undefined);
-  assert.match(hand().stderr, /was not part of a passed walk/);
 
-  commit('echo walking'); // a later commit holds the fix as well
+  commit('echo walking');
   fs.appendFileSync(path.join(app, 'walk.sh'), '# not committed\n');
   assert.match(p.run(['check']).stderr, /ios: commit the changes/);
   git('checkout', '-q', '.');
@@ -729,7 +768,6 @@ test('a fix needs a passed walk through the app, one for all fixes', t => {
   assert.doesNotMatch(again.stdout, /walking/); // nothing changed, nothing to repeat
   assert.doesNotMatch(again.stderr, /CHECK/);
   assert.deepEqual(p.db().statuses, [['beispiel/siddur-ios', sha, 'state=success', 'context=intake check']]); // the release looks for this
-  assert.equal(hand().status, 0, hand().stderr);
 });
 
 test('check needs a script for a known platform', t => {
@@ -743,16 +781,24 @@ test('a verified fix waits for its release and is not built twice', t => {
   const result = proof({ 'Testen in': undefined });
   assert.match(p.run(['update', '-'], [{ id: '#7', result: 'Geändert: zwei Zeilen.' }]).stderr, /"Geht: …"/);
   assert.equal(p.run(['update', '-'], [{ id: '#7', result }]).status, 0);
-  assert.match(p.issue(7).comments.at(-1).body, /^\*\*Geprüft, wartet auf Release\*\*\n\nSo testest du/);
+  assert.match(p.issue(7).comments.at(-1).body, /^\*\*Gebaut, wartet auf Release\*\*\n\nSo testest du/);
   assert.equal((p.item(7).comments ?? []).length, 1); // the comment by intake is not shown
   assert.deepEqual(labels(p.issue(7)), ['bug', 'intake:now', 'ios']);
-  assert.match(p.run(['brief']).stdout, /## Implement now \(1\)\n\n### #6[\s\S]*## Verified, waits for a release \(1\)[^\n]*\n\n- #7 [\s\S]*## Next/);
+  assert.match(p.run(['brief']).stdout, /## Implement now \(1\)\n\n### #6[\s\S]*## Handed in, waits for a release \(1\)[^\n]*\n\n- #7 [\s\S]*## Next/);
   p.run(['build']);
   assert.deepEqual([7, 6].map(nr => p.page().items[nr - 1].verified), [true, undefined]);
   assert.equal(p.run(['update', '-'], [{ id: '#7', status: 'testable', result: proof() }]).status, 0);
   p.run(['build']);
   assert.equal(p.page().items[6].verified, undefined);
   assert.match(p.run(['update', '-'], [{ id: '#7', result: 'Geändert: noch etwas.' }]).stderr, /"Geht: …"/); // the proof cannot be swapped out later
+});
+
+test('what a request takes away stands next to its number', t => {
+  const p = project(t);
+  p.change(d => { d.issues[6].body = `Entfällt: Zwei-Finger-Zoom\n\n${d.issues[6].body}`; });
+  p.run(['build']);
+  assert.match(p.page().items[6].desc, /^Entfällt: Zwei-Finger-Zoom/);
+  assert.match(fs.readFileSync(path.join(p.dir, 'intake.html'), 'utf8'), /lineOf\(it, 'Entfällt'\)/);
 });
 
 test('the page names the version to test in, only where there is something to test', t => {

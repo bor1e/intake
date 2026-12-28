@@ -25,7 +25,14 @@ if (group === 'api') {
     fs.writeFileSync(file, JSON.stringify(db));
     process.exit(0);
   }
-  // Which commits a release contains: { "owner/name": { "v1.3.0": ["4f1c2ab"] } }
+  // The newest release: { "owner/name": { tag, at } }
+  const latest = cmd.match(/^repos\/(.+)\/releases\/latest$/);
+  if (latest) {
+    if (!db.latest?.[latest[1]]) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
+    console.log(JSON.stringify(db.latest[latest[1]]));
+    process.exit(0);
+  }
+  // Which commits a release or a branch contains: { "owner/name": { "v1.3.0": ["4f1c2ab"], main: ["4f1c2ab"] } }
   const compare = cmd.match(/^repos\/(.+)\/compare\/(\w+)\.\.\.(.+)$/);
   if (compare) {
     const commits = db.releases?.[compare[1]]?.[compare[3]];

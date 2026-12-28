@@ -7,7 +7,7 @@ description: "Organises the GitHub issues of the Siddur apps - web, core, iOS, A
 
 You collect and refine. The user decides. You implement only what the user decided to do now.
 
-**Every request takes the same road, an urgent one too:** issue (`add`) → decision → `take` → build → `check` → hand in (`update`) → release → `testable`. Never build anything that has no issue. This takes minutes and holds nothing up: if the user says in the chat that it should be done now, those words are the decision, and you go on at once. A correction to the request you are working on belongs to that request. A request is finished when it is handed in, not when it is merged or released.
+**Every request takes the same road, an urgent one too:** issue (`add`) → decision → `take` → build → test its own screens → merge → hand in (`update`). A release, whenever the user wants one: `check` → release → `publish`, which makes it `testable`. Never build anything that has no issue. This takes minutes and holds nothing up: if the user says in the chat that it should be done now, those words are the decision, and you go on at once. A correction to the request you are working on belongs to that request. A request is finished when it is handed in, not when it is merged or released.
 
 Every request is one GitHub issue in the repository named as `repo` in `docs/intake/intake.json` of the core repository. There is no second list. Write titles, descriptions, questions and options in German.
 
@@ -106,6 +106,7 @@ For each new request, first read the general rules (`FS-00.x`), then the code. T
 [{ "id": "#7", "platforms": ["ios"], "question": "…", "options": ["…", "…"], "proposal": 0, "reason": "…" }]
 ```
 
+- **Check the claims of a report before you write options**, above all those of an expert or another AI: look at the code and the running app, and say in your reading what is true, what is not, and what you could not check. Otherwise the user decides about a problem that does not exist.
 - If a general rule already answers the question, do not ask again: name the rule in `desc`. If the request contradicts a rule, ask whether the rule changes or this is an exception.
 - Issues opened directly on GitHub often lack platforms and type. Set them, and keep the author's text.
 - Read the comments of others (`intake brief` and the page show them). If one changes the picture, for example a second platform, update the issue and mention it.
@@ -124,6 +125,7 @@ For each new request, first read the general rules (`FS-00.x`), then the code. T
   - `Schritte` repeat what the reporter did, on one line. A new function gets the steps of its first use.
   - `Erwartet` can be measured or seen without interpretation: a number, a text, a position. „Sieht gut aus“ is none.
   - After the decision you can add to its lines, never weaken them. If it turns out to be wrong, tell the user; they can send the request back with **Überarbeiten**. If the user decided on a request without one, add it and show it to them before you implement.
+- If the request takes something away that people use today (a button, a setting, a gesture, a text), start `desc` with a line `Entfällt: Zwei-Finger-Zoom im Reader`. The page shows it next to the number, so that the user decides with it in view. If you find out only while building, add the line and tell the user. Copy these lines into the release notes.
 - Add `question` and 2–4 `options` when there is more than one sensible way to do it. An option is a complete, selectable answer. If the fix is obvious, ask nothing.
 - Add `proposal` (0-based index) with a one-sentence `reason` when you can recommend one. If the answer is a fact only somebody else knows, leave `proposal` out and say in `desc` who knows it. Halachic questions go to a rabbi: never recommend an answer yourself.
 - **If there is a picture already, make none.** Look into the issue text and into every pull request that belongs to the request. An SVG there, or a finished before/after picture in another format, is the picture of this request, even if it shows only today's state or looks different from yours. A plain screenshot is not: it goes into the picture you make.
@@ -281,6 +283,7 @@ intake take 7 --release       # give it back without a result
 - What stands under **Taken** in the brief is yours only if the name is yours.
 - Handing in a fix, asking a question (below) and every decision that moves it give it back by themselves.
 - If a request looks forgotten, tell the user since when it is taken; only they decide that somebody else continues. There may be work that nobody has pushed.
+- **On one computer only one session builds and tests an app at a time**, with a simulator of its own. A second one makes both slow and their tests unreliable. The others prepare requests or review in the meantime.
 - Look at the request again before you push: if the user has put it off or declined it, stop and leave the branch as it is.
 - With an `online` page, run `intake publish` after you took something, after a question for the user, and at the end. Otherwise the user sees an old state.
 
@@ -326,7 +329,7 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
    - If the user chose another way, tell them before you build your own. Close the pull request of somebody else only after they agree.
 3. If the expected behaviour is new or was unclear, change its scenario in the feature set in the same piece of work. A plain typo needs none.
 4. Write `Refs owner/repo#7` in the commit and the pull request. Never `Closes` or `Fixes`: only the user closes an issue, with **Passt**.
-5. **When all items under Implement now are in, run `intake check`, once for all of them** and before the release, so that a bug does not cost a second one. It walks through the apps on this computer and saves a picture of every step. Look at each picture. If something fails, fix it, commit and run it again; it repeats only the app that changed. **Run it on the pushed `main`, after the last merge:** it notes on GitHub which commit passed, and the release of an app starts only for that code. If it prints `CHECK …: GitHub does not know yet`, push and run it again; the walk is not repeated. Never set that note by hand. Do not run it after every single item or before a merge, and do not move it into CI or a commit hook. Before a merge run the unit tests and the UI tests of the screens you changed.
+5. **Test what you changed, then merge.** Before the merge run the unit tests and, on every platform, the UI tests of the screens you changed, in the running app. That is enough to hand the fix in; the walk through the whole app belongs to the release, see "Release".
 6. Prove the fix, then write `result` in German, in this form. Nothing else belongs into it:
 
    ```text
@@ -352,7 +355,7 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
    - `Selbst entschieden`: every choice you made without asking that the user could have wanted differently, on one line, separated by `;`, first the one that is hardest to change later. Say what you chose and instead of what. Name also where you departed from the request or the note, and what looked wrong to you but stayed as it was. Only what the user sees, hears or could lose counts, not how the code looks. `nichts` if there was none. Halacha and the wording of a prayer are never yours to decide: block the request instead.
    - `Nicht geprüft` is for what goes beyond the `Abnahme`; leave it out if there is nothing.
    - The unit tests have to be green on `main`; that needs no line. If a test that existed before fails, find out whether the test or the app is wrong; loosen, skip or delete it only if the user agrees. A test that passes only sometimes is a bug: do not just run it again.
-7. **One picture of the finished result, for every visible change.** Take it from the last `intake check`, so it costs no extra run: choose the step that shows what the user asked for, with the state named under `Erwartet`. If no step shows it, add one to the test of the `Abnahme`, so that the walk takes the picture. Only what the walk's device cannot show (widget, notification, iPhone only) gets a screenshot of its own.
+7. **One picture of the finished result, for every visible change.** Let the UI test of the `Abnahme` take it, so it costs no extra run: the step that shows what the user asked for, with the state named under `Erwartet`. Only what a test cannot show (widget, notification) gets a screenshot of its own.
    - Frame it as `svg/<number>-post.svg` with a green band `Fertig: …`, as described under "The picture". One picture per request; a second one only if the platforms look different. JPG, about 600 px wide, under 100 kB.
    - Add a `Vorher` beside it only if the user chose between layouts, or if words cannot say what changed. Then use the same device, screen and crop, and take `Vorher` from the version where the `Abnahme` failed. Otherwise the line `Vorher` in the `result` is enough.
    - Never draw or edit the result, only frame it; the build rejects a post picture without an image.
@@ -362,12 +365,20 @@ Do the **Fast lane** before these replies if it holds anything. Then work throug
      - Layout: give it the `Abnahme` and the screenshots, without your code or your opinion.
      - Prayer text: give it the diff and the source.
      - Calendar rule: give it the rule with its source and the branch, not your opinion. Its task is to **find a day on which the app is wrong**, by running the code, not by reading it: the day before and after, before and after nightfall, Erew and Moza’ej, Rosch Chodesch, Chol HaMoed, a fast that is moved, a leap year with two Adars, a month with 29 and with 30 days, Israel and the diaspora, both turns of the year. It names the days it tried. Each wrong day becomes a test before you fix it. If the two of you read the rule itself differently, that is a question for the user or the rabbi: block the request.
-8. Hand it in with `intake update`; it refuses a `result` that lacks a line or a platform, or a commit that was not part of a passed `intake check`, and posts the result and the picture as a comment. Then build the page and give it to the user.
-   - **Not released yet:** only the `result`, without `Testen in` and without a `status`. The request stands under **Geplant**, **Wartet auf Release**, and the brief lists it apart, so that nobody builds it twice.
-   - **Released:** the same `result` with `Testen in`, and `"status": "testable"`. `update` asks GitHub whether that version contains the commit. Wait until the build can be installed. A `core` change reaches the user inside the apps: name the app versions that carry it as well.
-   - **A batch ends with the walk and the handing in, not with the merge:** do both before a release starts and before you stop. You are finished when the brief shows nothing of yours under **Taken** or **Built, proof missing**.
-   - Never ask the user for **Passt** before that. After **Nachbessern**, prove it again: the `Abnahme` missed what the user saw, so add that to its lines first. Take a new screenshot.
+8. **Hand it in as soon as it is on `main`**, with `intake update`: only the `result`, without `Testen in` and without a `status`. It refuses a `result` that lacks a line or a platform, or a commit that is not on `main`, and posts the result and the picture as a comment. Then build the page and give it to the user.
+   - The request stands under **Geplant**, **Gebaut, wartet auf Release**, and the brief lists it apart, so that nobody builds it twice.
+   - You are finished when the brief shows nothing of yours under **Taken** or **Built, proof missing**.
+   - After **Nachbessern**, prove it again: the `Abnahme` missed what the user saw, so add that to its lines first. Take a new screenshot.
 
 If `build` or `brief` prints `CHECK #7: merged in …` or `built in …`, somebody built it and did not hand it in; the page shows it under **Gebaut, Prüfung fehlt** once every platform has it. Look whether it is finished, then prove it and hand it in instead of building it again. If it is taken by somebody else, only tell the user.
+
+### Release
+
+Only when the user asks for one:
+
+1. Run `intake check` on the pushed `main`, after the last merge. It refuses while something built is not handed in. Then it walks through the apps on this computer and saves a picture of every step. Look at each picture. If something fails, fix it, commit and run it again; it repeats only the app that changed.
+   - It notes on GitHub which commit passed, and the release of an app starts only for that code. If it prints `CHECK …: GitHub does not know yet`, push and run it again; the walk is not repeated. Never set that note by hand, and do not move the walk into CI or a commit hook.
+2. Release the way the repositories require.
+3. About 30 minutes later, when the build can be installed, run `intake publish`. It makes every request `testable` whose commits are in the latest release, and writes the versions into `Testen in`. For a request that is only `core` it prints a `CHECK` line: hand it in yourself with `"status": "testable"` and name the app versions that carry it. Never ask the user for **Passt** before that.
 
 Do not start anything under **Blocked**, **Next** or **In discussion**. When nothing is left under **Built, proof missing** and **Implement now**, ask the user once whether to go on with the first one under **Next**, and name first what waits for them; the brief has the numbers. Their yes is the decision **Jetzt** for that request: write it with `intake apply` before you take it.

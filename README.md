@@ -51,6 +51,7 @@ Decide on the page, click **Entscheidungen kopieren**, and paste the result into
 | Type and platforms | Labels `bug`, `enhancement`, `text`, `rule`, and `web`, `core`, `ios`, `android` |
 | Question, options, choice, note, result | One `intake` block at the end of the issue text. Question, options, recommendation and choice stand above it as normal text, too |
 | Roadmap | A line `Roadmap: v2` in the issue text |
+| What a request takes away | A line `Entfällt: …` in the issue text |
 | Taken by an agent | A comment **Übernommen: <name>**, as long as the agent works on it |
 | Blocked | `blocked` in the block: what it waits for, and since when. The lines `Entschieden: …` and `Angefangen: …` in the text keep the earlier decision and the branch |
 | Picture | Uploaded as PNG: before and proposal in the text, after the fix in a comment. The SVG stays in `docs/intake/svg/` on your computer, for the page. A picture that a pull request or the issue holds already is used instead of a new one. Animated pictures are refused, because a PNG shows only one moment, often an empty one: the agent makes a row of still ones |
@@ -66,13 +67,13 @@ The agent runs these for you. The folder is optional and defaults to `docs/intak
 | Command | What it does |
 |---|---|
 | `npx github:bor1e/intake add <requests.json\|-> [dir]` | Create one issue per request, complete with options and picture; skip known sources, refuse requests nobody compared with the existing issues, open and closed, and requests that do not say how the fix will be checked |
-| `npx github:bor1e/intake update <changes.json\|-> [dir]` | Refine issues, hand in a verified fix, or mark it testable; refuse a fix without a proof |
+| `npx github:bor1e/intake update <changes.json\|-> [dir]` | Refine issues, or hand in a fix that is on the main branch; refuse it without a proof |
 | `npx github:bor1e/intake build [dir]` | Load the issues and write `intake.html` |
 | `npx github:bor1e/intake apply <decisions.txt\|-> [dir]` | Write your decisions to the issues and print the brief |
-| `npx github:bor1e/intake publish [dir]` | Build, then upload the page to your private online copy |
+| `npx github:bor1e/intake publish [dir]` | Make testable what was released, build, then upload the page to your private online copy |
 | `npx github:bor1e/intake apply online [dir]` | Apply the decisions you made on the online copy, then publish again |
 | `npx github:bor1e/intake take <number> <name> [dir]` | Take a request before starting on it, so that no other agent does; `--release` instead of a name gives it back |
-| `npx github:bor1e/intake check [dir]` | Walk through the running apps in simulator and emulator, once for all fixes, and note on GitHub which commit passed |
+| `npx github:bor1e/intake check [dir]` | For a release: walk through the running apps in simulator and emulator, and note on GitHub which commit passed; refuse while something built is not handed in |
 | `npx github:bor1e/intake inbox [dir]` | Print new reports from the feedback chat and save their pictures |
 | `npx github:bor1e/intake brief [dir]` | Print what to refine and what to implement now |
 
@@ -90,7 +91,7 @@ now ──▶ testable ──▶ done                    built, proven and relea
           └──▶ now, with a note              not good yet
 ```
 
-The status answers "if" and "when" together, so there is no separate priority or horizon. "How" is the chosen option plus your note. A request meant for a certain version, say v2, is `later` and carries the line `Roadmap: v2`, which the page shows and finds.
+The status answers "if" and "when" together, so there is no separate priority or horizon. "How" is the chosen option plus your note. A request meant for a certain version, say v2, is `later` and carries the line `Roadmap: v2`, which the page shows and finds. One that takes something away from people who use it today carries `Entfällt: …`, shown in red next to its number.
 
 The first three tabs of the page need you: **Offen**, **Blockiert** and **Zu testen**. Their numbers go down as you decide. **Geplant** shows in five groups who works on what, what is built but not proven yet, what waits for a release, what is free and what comes next.
 
@@ -172,17 +173,17 @@ The check is agreed on before the work. Every request ends with an **Abnahme**: 
  (you, with Jetzt)    the fix             on every platform      contains the fix     or Nachbessern
 ```
 
-`intake update` refuses a fix whose `result` lacks one of these: steps you can tap through (**So testest du**), what failed before and on which version (**Vorher**), for every platform the commit and the device on which it works now (**Geht**), and what the agent chose without asking you (**Selbst entschieden**, or `nichts`), so that you see it before you click **Passt**. If the layout or prayer text changed, a fresh agent looks at it as well; if a calendar rule changed, that agent searches for a day on which the app is wrong. A proven fix that is in no release yet stays under **Geplant**, marked **Wartet auf Release**. It becomes `testable` only if the named version contains the commit; GitHub answers that, not the agent. Under **Zu testen** every request shows this version right below its title (**Testen in**), so you can compare it with the one on your device.
+`intake update` refuses a fix whose `result` lacks one of these: steps you can tap through (**So testest du**), what failed before and on which version (**Vorher**), for every platform the commit and the device on which it works now (**Geht**), and what the agent chose without asking you (**Selbst entschieden**, or `nichts`), so that you see it before you click **Passt**. If the layout or prayer text changed, a fresh agent looks at it as well; if a calendar rule changed, that agent searches for a day on which the app is wrong. The commit has to be on the main branch already. A proven fix that is in no release yet stays under **Geplant**, marked **Gebaut, wartet auf Release**. After a release `intake publish` makes it `testable` by itself, 30 minutes later, when the build can be installed, and only if that version contains the commit; GitHub answers that, not the agent. Under **Zu testen** every request shows this version right below its title (**Testen in**), so you can compare it with the one on your device.
 
-Part of the proof is checked and not only claimed. Name a script for each app in `intake.json`, seen from its folder:
+Before a release somebody walks through the whole app. Name a script for each app in `intake.json`, seen from its folder:
 
 ```json
 "check": { "ios": "../../../siddur-ios/scripts/walk.sh", "android": "../../../siddur-android/scripts/walk.sh" }
 ```
 
-`intake check` runs them on this computer, once when all fixes are in: open the app, walk through it, save a picture of every step. After that, `update` accepts only fixes whose commit was part of a passed run. It remembers that in `checked.json`; keep this file out of Git. CI stays cheap that way: it builds and runs the unit tests, without simulators for the walk.
+`intake check` runs them on this computer, once for each release: open the app, walk through it, save a picture of every step. It refuses while something built is not handed in, because that would be in the release, too. It remembers in `checked.json` what passed; keep this file out of Git. CI stays cheap that way: it builds and runs the unit tests, without simulators for the walk.
 
-It also notes it on GitHub, as the status `intake check` of that commit. A release workflow can wait for this note, so that no version goes out without a walk:
+It notes it on GitHub, too, as the status `intake check` of that commit. A release workflow can wait for this note, so that no version goes out without a walk:
 
 ```sh
 gh api "repos/$GITHUB_REPOSITORY/commits/$commit/status" --jq '.statuses[] | select(.context == "intake check") | .state'   # success

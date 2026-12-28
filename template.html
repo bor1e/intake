@@ -39,6 +39,7 @@ summary .build{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
 .acts .fast{color:var(--bad)}
 .acts .fast[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:var(--card)}
 .road{background:var(--soft);color:var(--ink);font-weight:600;border-radius:99px;padding:1px 8px}
+.gone{border:1px solid var(--bad);color:var(--bad);font-weight:600;border-radius:99px;padding:0 8px}
 .new{color:var(--bad);font-weight:600}
 .tabs .count{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--bad);color:var(--card);font-size:12px;line-height:20px;font-weight:700;text-align:center}
 .comment.isnew{border-left-color:var(--bad)}
@@ -126,7 +127,7 @@ const t = {
   act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', look: 'Genauer ansehen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern', read: 'Gelesen' },
   readHint: 'Nichts zu tun, Status bleibt.', readNote: 'Eine Notiz gehört zu einer Entscheidung. Bitte einen der Knöpfe unten wählen.',
   ordered: 'Genauer ansehen ist bestellt: Ein Agent baut 2–3 Varianten, danach wählst du hier. „Jetzt“, „Als Nächstes“ und „Später“ bestellen das ab.', orderedNote: 'Die Varianten sind schon bestellt. Schreib eine Notiz, wenn sich etwas ändern soll.',
-  urgent: 'Eilig', notUrgent: 'Nicht mehr eilig', prepared: 'Lösung vorbereitet, noch nicht übernommen', verified: 'Geprüft, wartet auf Release', waits: 'Wartet auf Release', testIn: 'Testen in:', noVersion: 'Version fehlt', onGithub: 'Bild auf GitHub ansehen',
+  urgent: 'Eilig', notUrgent: 'Nicht mehr eilig', prepared: 'Lösung vorbereitet, noch nicht übernommen', verified: 'Gebaut, wartet auf Release', waits: 'Wartet auf Release', testIn: 'Testen in:', noVersion: 'Version fehlt', onGithub: 'Bild auf GitHub ansehen',
   question: 'Frage an dich', questions: n => n === 1 ? '1 Frage an dich' : `${n} Fragen an dich`, waitsFor: w => `Wartet auf: ${w}`, blocked: d => `blockiert seit ${d}`, taken: (by, d) => `„${by}“ seit ${d}`, started: 'angefangen',
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
   search: 'Suchen', issue: 'Issue', discussion: 'Öffentliche Diskussion', comments: n => n === 1 ? '1 Kommentar' : `${n} Kommentare`, newComment: 'Neuer Kommentar', unread: n => n === 1 ? '1 mit neuen Kommentaren' : `${n} mit neuen Kommentaren`, noPlat: 'Plattform fehlt', all: 'Alle Plattformen', note: 'Notiz', other: 'Etwas anderes (Notiz schreiben)', rec: 'Empfohlen', variant: 'Variante',
@@ -153,8 +154,10 @@ const group = it => it.unproven ? 'unproven' : it.taken ? 'doing' : it.verified 
 const isStarted = it => /^Angefangen:[ \t]*\S/m.test(it.desc);
 const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', 'look', ...(it.status === 'discuss' ? [] : ['discuss']), 'refine'];
 
-// A line in the text: "Roadmap: v2". It says what a request is meant for, not whether it is decided.
-const roadmap = it => it.desc.match(/^Roadmap:[ \t]*(\S.*)$/m)?.[1] ?? '';
+// Lines in the text that stand next to the number: "Roadmap: v2" says what a request is meant for, not whether it is decided.
+// "Entfällt: …" names what it takes away from people who use it today.
+const lineOf = (it, name) => it.desc.match(new RegExp(`^${name}:[ \\t]*(\\S.*)$`, 'm'))?.[1] ?? '';
+const roadmap = it => lineOf(it, 'Roadmap');
 
 // The fast lane is not a decision of its own: the agent prepares the fix, the user still decides.
 const isUrgent = it => it.urgent === true && ['new', 'now', 'testable'].includes(it.status);
@@ -247,7 +250,7 @@ function card(it) {
   const pic = it.svg ? `<img class="pic" src="${esc(it.svg)}" alt="${esc(it.title)}">` : '';
   return `<details name="item" data-id="${esc(it.id)}"${it.id === openId ? ' open' : ''}>
     <summary><b dir="auto">${esc(it.title)}</b>
-      <small>${isUrgent(it) ? `<span class="urgent">${t.urgent}</span> ` : ''}${roadmap(it) ? `<span class="road" dir="auto">Roadmap: ${esc(roadmap(it))}</span> ` : ''}${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${progress(it)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}${(it.status === 'discuss' ? unread(it) : hasNews(it)) ? ` · <span class="new">${t.newComment}</span>` : ''}</small>
+      <small>${isUrgent(it) ? `<span class="urgent">${t.urgent}</span> ` : ''}${roadmap(it) ? `<span class="road" dir="auto">Roadmap: ${esc(roadmap(it))}</span> ` : ''}${lineOf(it, 'Entfällt') ? `<span class="gone" dir="auto">Entfällt: ${esc(lineOf(it, 'Entfällt'))}</span> ` : ''}${esc(it.id)} · ${t.type[it.type]} · ${esc(it.platforms.join(', ') || t.noPlat)} · ${esc(it.created)}${progress(it)}${it.comments ? ` · ${t.comments(it.comments.length)}` : ''}${(it.status === 'discuss' ? unread(it) : hasNews(it)) ? ` · <span class="new">${t.newComment}</span>` : ''}</small>
       ${it.status === 'testable' ? `<small class="build" dir="auto">${it.testIn ? `${t.testIn} ${esc(it.testIn)}` : `<span class="new">${t.noVersion}</span>`}</small>` : ''}
       <span class="badge${touched(it) ? ' set' : ''}">${touched(it) ? '→ ' + [d.act && t.act[d.act], (flagged(it) || d.urgent) && (d.urgent ? t.urgent : d.act && !KEEPS_URGENT.includes(d.act) ? '' : t.notUrgent)].filter(Boolean).join(' · ') : esc(label(it))}</span></summary>
     <div class="body">

@@ -11,10 +11,10 @@ const USAGE = `intake — organise GitHub issues: collect, decide if/when/how, h
   intake add    <requests.json|-> [dir]   create one issue per request, with its picture (skips known sources)
   intake update <changes.json|-> [dir]    refine issues or mark them testable: [{ "id": "#12", … }]
   intake take   <number> <name> [dir]     take a request before you start on it; "--release" instead of a name gives it back
-  intake check  [dir]                     walk through the running apps, once for all fixes ("check" in intake.json), and note on GitHub what passed
+  intake check  [dir]                     for a release: walk through the running apps ("check" in intake.json), and note on GitHub what passed
   intake build  [dir]                     load the issues and write <dir>/intake.html
   intake apply  <decisions.txt|-> [dir]   write copied decisions to the issues, then print the brief
-  intake publish [dir]                    build, then upload the page to the private online copy ("online" in intake.json)
+  intake publish [dir]                    make testable what was released, build, then upload the page to the private online copy ("online" in intake.json)
   intake apply online [dir]               apply the decisions made on the online copy, then publish again
   intake inbox  [dir]                     print new reports from the feedback chat and save their pictures
   intake brief  [dir]                     print what to refine and what to implement now
@@ -47,7 +47,7 @@ const isUnproven = ({ merged, item: it }, repos) => it.status === 'now' && !isVe
 const where = merged => merged.filter((m, i) => merged.findIndex(o => o.repo === m.repo) === i).map(m => m.name).join(', '); // the first of each repository
 const urgentComment = on => on ? '**Eilig**\n\nDie Lösung wird schon vorbereitet. Übernommen wird sie erst nach der Entscheidung.' : '**Nicht mehr eilig**';
 // Comments written by intake itself. The page shows only what people add.
-const OWN_COMMENT = /^\*\*(Entscheidung: |Umgesetzt, bitte prüfen\*\*|Öffentliche Diskussion\*\*|Varianten zur Auswahl\*\*|Screenshots\*\*|Eilig\*\*|Nicht mehr eilig\*\*|Lösung vorbereitet, bitte entscheiden\*\*|Geprüft, wartet auf Release\*\*|Übernommen: )/;
+const OWN_COMMENT = /^\*\*(Entscheidung: |Umgesetzt, bitte prüfen\*\*|Öffentliche Diskussion\*\*|Varianten zur Auswahl\*\*|Screenshots\*\*|Eilig\*\*|Nicht mehr eilig\*\*|Lösung vorbereitet, bitte entscheiden\*\*|(?:Gebaut|Geprüft), wartet auf Release\*\*|Übernommen: )/;
 
 // Comments as shown on the page. What came after the last decision is new: the user decided without knowing it.
 const shown = (comments, decidedAt, suffix = '') => comments.filter(c => !OWN_COMMENT.test(c.body)).map(c => ({
@@ -149,19 +149,35 @@ function proofErrors(it) {
   ].filter(Boolean).map(msg => `${it.id}: ${msg}`);
 }
 
-// The user can only try what is released. GitHub knows whether a version contains the commit.
+// GitHub knows whether a version or a branch contains a commit.
+function contains(repo, commit, ref) {
+  const { stdout, stderr, error } = spawnSync('gh', ['api', `repos/${repo}/compare/${commit}...${ref}`, '--jq', '.status'], { encoding: 'utf8' });
+  return { ok: ['ahead', 'identical'].includes(stdout?.trim()), why: error || stderr ? `: ${error?.message ?? stderr.trim()}` : '' };
+}
+
+// Handed in means: in the next release, whenever the user wants one. The walk through the whole app belongs to that release.
+function mainErrors(repos, it) {
+  return it.platforms.flatMap(p => {
+    const commit = named(it, 'Geht', p, COMMIT);
+    if (!commit) return []; // reported above
+    const { ok, why } = contains(repos[p], commit, 'main');
+    return ok ? [] : [`${it.id}: ${p} ${commit} is not on the main branch: merge first, then hand it in${why}`];
+  });
+}
+
+// The user can only try what is released.
 function releaseErrors(repos, it) {
   return it.platforms.flatMap(p => {
     const version = named(it, 'Testen in', p, VERSION), commit = named(it, 'Geht', p, COMMIT);
     if (!version) return [`${it.id}: "Testen in" must name the released version for ${p}, like "${p} 1.2.0". Not released yet: hand in the "result" without a "status"`];
     if (!commit) return []; // reported above
-    const { stdout, stderr, error } = spawnSync('gh', ['api', `repos/${repos[p]}/compare/${commit}...v${version}`, '--jq', '.status'], { encoding: 'utf8' });
-    return ['ahead', 'identical'].includes(stdout?.trim()) ? [] : [`${it.id}: ${p} v${version} is not a release that contains ${commit}${error || stderr ? `: ${error?.message ?? stderr.trim()}` : ''}`];
+    const { ok, why } = contains(repos[p], commit, `v${version}`);
+    return ok ? [] : [`${it.id}: ${p} v${version} is not a release that contains ${commit}${why}`];
   });
 }
 
-// One walk through the running apps for all fixes together, on this computer. What passed is kept in checked.json:
-// "update" takes a fix only if its commit was part of it. GitHub gets a note at the commit, which the release of the app looks for.
+// One walk through the running apps for each release, on this computer. GitHub gets a note at the commit, which the release of the app
+// looks for. What passed is kept in checked.json, so that nothing is walked twice.
 const walks = (dir, scripts = {}) => Object.entries(scripts).map(([platform, script]) => ({ platform, file: path.resolve(dir, script), cwd: path.dirname(path.resolve(dir, script)) }));
 const passedWalks = dir => fs.existsSync(path.join(dir, 'checked.json')) ? parse(fs.readFileSync(path.join(dir, 'checked.json'), 'utf8'), 'checked.json') : {};
 
@@ -173,6 +189,9 @@ function notePassed(repo, platform, commit) {
 function check(dir) {
   const { check: scripts, repos } = settings(dir), todo = walks(dir, scripts);
   if (!todo.length) fail('"check" in intake.json must name the script that walks through the app, for each platform');
+  // Asked before the walk, which takes a while: a release takes along whatever is on the main branch.
+  const missing = load(dir).entries.filter(e => isUnproven(e, repos)).map(({ item: it }) => `${it.id} "${it.title}" is built, but not handed in`);
+  if (missing.length) fail(...missing, 'prove them and hand them in first (SKILL.md, step 5): the walk clears a release, and they would be part of it');
   const failed = todo.filter(({ platform, file, cwd }) => {
     const git = (...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
     if (git('status', '--porcelain', '--untracked-files=no')) return console.error(`${platform}: commit the changes in ${cwd} first, so that it is clear what was checked`), true;
@@ -187,14 +206,6 @@ function check(dir) {
   });
   if (failed.length) fail(`not passed: ${failed.map(f => f.platform).join(', ')}`);
   console.log('Passed. Now look at the picture of every step.');
-}
-
-function walkErrors(dir, scripts, it) {
-  return walks(dir, scripts).filter(({ platform }) => it.platforms.includes(platform)).flatMap(({ platform, cwd }) => {
-    const commit = named(it, 'Geht', platform, COMMIT), passed = passedWalks(dir)[platform];
-    if (!commit) return []; // reported above
-    return passed && spawnSync('git', ['-C', cwd, 'merge-base', '--is-ancestor', commit, passed]).status === 0 ? [] : [`${it.id}: ${platform} ${commit} was not part of a passed walk through the app: run "intake check", once for all fixes`];
-  });
 }
 
 function gh(args, input) {
@@ -639,10 +650,10 @@ function update(dir, input) {
     if (handsIn && it.desc) it.desc = it.desc.replace(/^Angefangen: .*\n+/gm, ''); // the branch is merged
     const post = (handsIn || (change.result && isPrepared(it))) && fs.existsSync(postPath(dir, id)) && postPath(dir, id);
     if (post) errs.push(...svgErrors(post));
-    if (handsIn && it.result) errs.push(...proofErrors(it), ...walkErrors(dir, data.check, it), ...(it.status === 'testable' ? releaseErrors(data.repos, it) : []));
+    if (handsIn && it.result) errs.push(...proofErrors(it), ...(it.status === 'testable' ? releaseErrors : mainErrors)(data.repos, it));
     // The agent may make its own exam harder, not easier. A new comment brings the request back to the user, who decides again.
     if (!['new', 'look', 'discuss'].includes(old.status) && !newComments(old).length && hasAcceptance(old) && !acceptance(old).split('\n').every(l => acceptance(it).includes(l))) errs.push(`${id}: the user approved this "Abnahme" with the decision: you can only add to its lines. If it is wrong, tell the user; they can send it back with "Überarbeiten"`);
-    return { entry, it, picture, pub, post, variants, screenshots, newOptions: JSON.stringify(it.options) !== JSON.stringify(old.options), comment: it.result && (it.result !== old.result || it.status !== old.status || (post && !entry.postImage)) ? `**${isPrepared(it) ? 'Lösung vorbereitet, bitte entscheiden' : isVerified(it) ? 'Geprüft, wartet auf Release' : 'Umgesetzt, bitte prüfen'}**\n\n${it.result}` : urgency };
+    return { entry, it, picture, pub, post, variants, screenshots, newOptions: JSON.stringify(it.options) !== JSON.stringify(old.options), comment: it.result && (it.result !== old.result || it.status !== old.status || (post && !entry.postImage)) ? `**${isPrepared(it) ? 'Lösung vorbereitet, bitte entscheiden' : isVerified(it) ? 'Gebaut, wartet auf Release' : 'Umgesetzt, bitte prüfen'}**\n\n${it.result}` : urgency };
   });
   if (errs.length) fail(...errs, 'nothing was changed');
   const uploads = planned.map(p => ({ picture: p.picture && toPng(path.join(dir, 'svg', p.picture)), pubPicture: p.pub?.picture && toPng(path.join(dir, 'svg', p.pub.picture)), post: p.post && p.comment && toPng(p.post) }));
@@ -726,8 +737,7 @@ function pictureErrors(dir, name, id) {
   return fs.existsSync(file) ? svgErrors(file) : [`${file} not found`];
 }
 
-function build(dir) {
-  const { project, repos, items: all, entries, demo } = load(dir);
+function build(dir, { project, repos, items: all, entries, demo } = load(dir)) {
   // A picture that is only on this computer is missing for everybody on GitHub.
   for (const { item: it, image, ownSvg, postImage } of demo ? [] : entries) {
     if (['done', 'rejected'].includes(it.status)) continue;
@@ -802,9 +812,35 @@ function firestore(dir) {
 
 const PART = 900_000; // a Firestore document holds at most 1 MiB
 
+// A release takes along everything that waits for it, so nobody has to hand the same fix in a second time.
+const INSTALLABLE = 30 * 60_000; // TestFlight and Google Play need a while before a new version can be installed
+const TEST_IN = { ios: v => `iOS ${v} (TestFlight)`, android: v => `Android ${v} (interner Test)` };
+function released(data) {
+  const { repos, entries } = data, waiting = entries.filter(e => !e.problem && isVerified(e.item) && !isBlocked(e.item)), latest = {}, early = [];
+  for (const p of new Set(waiting.flatMap(e => e.item.platforms))) {
+    const { status, stdout } = spawnSync('gh', ['api', `repos/${repos[p]}/releases/latest`, '--jq', '{ tag: .tag_name, at: .published_at }'], { encoding: 'utf8' });
+    if (status === 0) latest[p] = parse(stdout, `release of ${repos[p]}`); // no release yet is fine
+  }
+  for (const entry of waiting) {
+    const it = entry.item;
+    if (!it.platforms.every(p => latest[p] && contains(repos[p], named(it, 'Geht', p, COMMIT), latest[p].tag).ok)) continue;
+    const versions = it.platforms.map(p => (TEST_IN[p] ?? (v => `${p} ${v}`))(latest[p].tag.replace(/^v/, ''))).join(', ');
+    if (it.platforms.every(p => p === 'core')) { console.error(`CHECK ${it.id}: ${versions} contains it. Name the app versions that carry it, and hand it in as testable (SKILL.md, step 5)`); continue; }
+    const ready = Math.max(...it.platforms.map(p => Date.parse(latest[p].at))) + INSTALLABLE;
+    if (ready > Date.now()) { early.push({ id: it.id, ready }); continue; }
+    const result = it.result.replace(/^Testen in:.*\n/m, '').replace(/^Vorher:/m, () => `Testen in: ${versions}\nVorher:`);
+    const done = { ...it, status: 'testable', result };
+    write(data, entry, done, { comment: `**Umgesetzt, bitte prüfen**\n\n${result}` });
+    data.items[entries.indexOf(entry)] = entry.item = done;
+    console.log(`${it.id} can be tested in ${versions}`);
+  }
+  if (early.length) console.log(`Released, but maybe not ready to install yet: ${early.map(e => e.id).join(', ')}. Publish again after ${new Date(Math.max(...early.map(e => e.ready)) + 60_000).toTimeString().slice(0, 5)}`);
+}
+
 async function publish(dir) {
-  const db = firestore(dir);
-  const { out, entries, items } = build(dir);
+  const db = firestore(dir), data = load(dir);
+  released(data);
+  const { out, entries, items } = build(dir, data);
   const zip = gzipSync(fs.readFileSync(out));
   const parts = Array.from({ length: Math.ceil(zip.length / PART) }, (_, i) => zip.subarray(i * PART, (i + 1) * PART));
   if (parts.length > 8) {
@@ -1000,9 +1036,9 @@ function brief(dir, { project, repos, items, entries, discuss, check: scripts } 
     `## Built, proof missing (${proveFirst.length}): before anything new (SKILL.md, step 5)`, '',
     ...proveFirst.flatMap(e => [built(e), ...full(e.item)]),
     `## Implement now (${now.length})`, '',
-    ...(now.length && scripts ? ['When all of them are in, and before the release: `intake check`, once for all (SKILL.md, step 5).', ''] : []),
+    ...(now.length && scripts ? ['Hand each one in when it is on the main branch. Only for a release: `intake check`, once for all (SKILL.md, step 5).', ''] : []),
     ...now.flatMap(full),
-    `## Verified, waits for a release (${waiting.length}): do not build it again; once released, make it testable (SKILL.md, step 5)`, '',
+    `## Handed in, waits for a release (${waiting.length}): do not build it again; after the release, \`intake publish\` makes it testable`, '',
     ...waiting.map(i => `- ${i.id} ${i.title} · ${line(i.result, 'Geht')}`), '',
     `## Next, do not start yet (${next.length})`, '',
     ...next.map(i => `- ${i.id} ${i.title}`),
