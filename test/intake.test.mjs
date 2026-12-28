@@ -733,6 +733,21 @@ test('a fix is handed in without a walk, but only from the main branch', t => {
   assert.match(p.issue(7).comments.at(-1).body, /^\*\*Gebaut, wartet auf Release\*\*/); // nobody has walked yet, so it does not say "geprüft"
 });
 
+test('before a release, what is built on one platform only is named', t => {
+  const p = project(t, { settings: { ...config(), check: { ios: 'app/walk.sh' } } });
+  const app = path.join(p.dir, 'app');
+  fs.mkdirSync(app);
+  fs.writeFileSync(path.join(app, 'walk.sh'), '#!/bin/sh\necho walking\n', { mode: 0o755 });
+  for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x']]) spawnSync('git', ['-C', app, ...args]);
+  p.run(['apply', '-'], paste({ '#5': { from: 'new', status: 'now', choice: item(5).options[0] } }));
+  p.run(['take', '5', 'Widget']);
+  p.change(d => { d.commits = { 'beispiel/siddur-ios': [{ sha: 'c'.repeat(40), text: 'fix: Widget\n\nRefs beispiel/siddur-core#5', date: '2030-01-01T08:00:00Z' }] }; });
+  assert.doesNotMatch(p.run(['build']).stderr, /#5/); // still being built: no reason to disturb
+  const r = p.run(['check']);
+  assert.match(r.stderr, /CHECK #5: built in siddur-ios ccccccc, but not for android \(taken by "Widget"\)/);
+  assert.match(r.stdout, /walking/); // a release may take half of it along, but nobody should overlook it
+});
+
 test('the walk clears a release only if nothing built is missing its proof', t => {
   const p = project(t, { settings: { ...config(), check: { ios: 'app/walk.sh' } } });
   const app = path.join(p.dir, 'app');

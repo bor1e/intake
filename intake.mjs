@@ -190,8 +190,13 @@ function check(dir) {
   const { check: scripts, repos } = settings(dir), todo = walks(dir, scripts);
   if (!todo.length) fail('"check" in intake.json must name the script that walks through the app, for each platform');
   // Asked before the walk, which takes a while: a release takes along whatever is on the main branch.
-  const missing = load(dir).entries.filter(e => isUnproven(e, repos)).map(({ item: it }) => `${it.id} "${it.title}" is built, but not handed in`);
+  const { entries } = load(dir), missing = entries.filter(e => isUnproven(e, repos)).map(({ item: it }) => `${it.id} "${it.title}" is built, but not handed in`);
   if (missing.length) fail(...missing, 'prove them and hand them in first (SKILL.md, step 5): the walk clears a release, and they would be part of it');
+  // Half of a request can be right, for example if the other app follows later. But nobody should overlook it; what is not taken, "load" has named.
+  for (const { item: it, merged, claims } of entries.filter(e => isTaken(e) && e.merged.length && e.item.status === 'now' && !isVerified(e.item))) {
+    const open = it.platforms.filter(p => !merged.some(m => m.repo === repos[p]));
+    console.error(`CHECK ${it.id}: built in ${where(merged)}, but not for ${open.join(', ')} (taken by "${claims[0].by}"). The release takes along what is there: finish it first, or correct its "platforms" and hand it in`);
+  }
   const failed = todo.filter(({ platform, file, cwd }) => {
     const git = (...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
     if (git('status', '--porcelain', '--untracked-files=no')) return console.error(`${platform}: commit the changes in ${cwd} first, so that it is clear what was checked`), true;
