@@ -61,6 +61,9 @@ textarea{display:block;width:100%;min-height:64px;resize:vertical;margin:4px 0 1
 .acts button,.ack button,.bar button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 15px;font-weight:550}
 .acts button:hover,.ack button:hover,.bar button:hover{border-color:var(--ink)}
 .acts button[aria-pressed=true],.ack button[aria-pressed=true],.bar .go{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
+/* Where the request stands now, next to the decision that is not sent yet */
+.acts button[aria-current]{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.ordered{margin:0 0 12px;padding:8px 12px;border-left:3px solid var(--pri);background:var(--soft);border-radius:0 8px 8px 0;font-size:14px}
 .hint{color:var(--bad);font-size:13px;min-height:20px;margin:6px 0 0}
 .group{font-size:14px;color:var(--dim);margin:20px 2px 8px}
 .empty{text-align:center;color:var(--dim);padding:48px 0}
@@ -119,9 +122,10 @@ const DATA = JSON.parse(document.getElementById('data').textContent);
 const t = {
   tabs: { undecided: 'Offen', blocked: 'Blockiert', test: 'Zu testen', discuss: 'In Diskussion', planned: 'Geplant', later: 'Später', closed: 'Abgeschlossen' },
   groups: { doing: 'In Bearbeitung', unproven: 'Gebaut, Prüfung fehlt', release: 'Wartet auf Release', now: 'Jetzt', next: 'Als Nächstes' },
-  status: { new: 'Offen', look: 'Varianten', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
+  status: { new: 'Offen', look: 'Varianten folgen', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
   act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', look: 'Genauer ansehen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern', read: 'Gelesen' },
   readHint: 'Nichts zu tun, Status bleibt.', readNote: 'Eine Notiz gehört zu einer Entscheidung. Bitte einen der Knöpfe unten wählen.',
+  ordered: 'Genauer ansehen ist bestellt: Ein Agent baut 2–3 Varianten, danach wählst du hier. „Jetzt“, „Als Nächstes“ und „Später“ bestellen das ab.', orderedNote: 'Die Varianten sind schon bestellt. Schreib eine Notiz, wenn sich etwas ändern soll.',
   urgent: 'Eilig', notUrgent: 'Nicht mehr eilig', prepared: 'Lösung vorbereitet, noch nicht übernommen', verified: 'Geprüft, wartet auf Release', waits: 'Wartet auf Release', testIn: 'Testen in:', noVersion: 'Version fehlt', onGithub: 'Bild auf GitHub ansehen',
   question: 'Frage an dich', questions: n => n === 1 ? '1 Frage an dich' : `${n} Fragen an dich`, waitsFor: w => `Wartet auf: ${w}`, blocked: d => `blockiert seit ${d}`, taken: (by, d) => `„${by}“ seit ${d}`, started: 'angefangen',
   type: { bug: 'Fehler', request: 'Wunsch', text: 'Text', rule: 'Regel' },
@@ -147,7 +151,7 @@ const inTab = (it, k) => (k === 'blocked' ? isBlocked(it) : TABS[k].includes(it.
 const GROUPS = Object.keys(t.groups);
 const group = it => it.unproven ? 'unproven' : it.taken ? 'doing' : it.verified ? 'release' : it.status === 'next' ? 'next' : 'now';
 const isStarted = it => /^Angefangen:[ \t]*\S/m.test(it.desc);
-const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', ...['look', 'discuss'].filter(a => a !== it.status), 'refine'];
+const actionsFor = it => ['testable', 'done'].includes(it.status) ? ['done', 'rework'] : ['now', 'next', 'later', 'rejected', 'look', ...(it.status === 'discuss' ? [] : ['discuss']), 'refine'];
 
 // A line in the text: "Roadmap: v2". It says what a request is meant for, not whether it is decided.
 const roadmap = it => it.desc.match(/^Roadmap:[ \t]*(\S.*)$/m)?.[1] ?? '';
@@ -258,7 +262,8 @@ function card(it) {
         <div class="${it.variants ? 'shots' : ''}">${it.options.map((o, i) => it.variants ? `<div>${shot(i)}${radio(o, `${i + 1}. ${o}`, i === it.proposal)}</div>` : radio(o, o, i === it.proposal)).join('')}</div>${radio('', t.other)}
         ${it.reason ? `<div class="dim" dir="auto">${t.rec}: ${esc(it.reason)}</div>` : ''}</fieldset>` : ''}
       <label>${t.note}<textarea dir="auto">${esc(d.note)}</textarea></label>
-      <div class="acts">${actionsFor(it).map(a => `<button data-act="${a}" aria-pressed="${d.act === a}">${t.act[a]}</button>`).join('')}${['testable', 'done'].includes(it.status) ? '' : `<button class="fast" data-urgent aria-pressed="${!!d.urgent}">${t.urgent}</button>`}</div>
+      ${it.status === 'look' ? `<p class="ordered">${t.ordered}</p>` : ''}
+      <div class="acts">${actionsFor(it).map(a => `<button data-act="${a}" aria-pressed="${d.act === a}"${a === it.status ? ' aria-current="true"' : ''}>${t.act[a]}</button>`).join('')}${['testable', 'done'].includes(it.status) ? '' : `<button class="fast" data-urgent aria-pressed="${!!d.urgent}">${t.urgent}</button>`}</div>
       <p class="hint" role="alert"></p>
       <div class="dim"><a href="${esc(it.url)}" target="_blank" rel="noopener">${t.issue} ${esc(it.id)}</a>${it.discussion ? ` · <a href="${esc(it.discussion)}" target="_blank" rel="noopener">${t.discussion}</a>` : ''} · ${sourceHtml(it.source)}</div></div></details>`;
 }
@@ -289,6 +294,7 @@ function decide(it, act, cardEl) {
   const problem = d.act === act ? '' // second click takes the decision back
     : act === 'read' ? (d.note.trim() !== (it.note ?? '') ? t.readNote : '')
     : ['refine', 'rework'].includes(act) && (!d.note.trim() || d.note === it.note) ? t.needNote
+    : act === 'look' && it.status === 'look' && (!d.note.trim() || d.note === it.note) ? t.orderedNote
     : ['now', 'next'].includes(act) && it.options && !d.choice && !d.note.trim() ? t.needHow : '';
   cardEl.querySelector('.hint').textContent = problem;
   cardEl.querySelector('textarea').classList.toggle('need', !!problem);

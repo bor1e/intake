@@ -447,6 +447,9 @@ test('a closer look brings back one screenshot per option', t => {
   assert.match(r.stdout, /## Closer look[^\n]*\(1\)[\s\S]*#7[\s\S]*Note: Auch groß[\s\S]*## Publish/);
   assert.deepEqual(labels(p.issue(7)), ['bug', 'intake:look', 'ios']);
   assert.equal(p.item(7).choice, undefined);
+  // A new note for versions that are ordered already
+  assert.match(p.run(['apply', '-'], paste({ '#7': { from: 'look', status: 'look', note: 'Auch im Querformat' } })).stdout, /## Closer look[^\n]*\(1\)[\s\S]*Note: Auch im Querformat/);
+  assert.deepEqual(labels(p.issue(7)), ['bug', 'intake:look', 'ios']);
   const writes = p.db().writes;
   for (const bad of [['a.jpg'], ['a.jpg', 'a.jpg'], ['a.jpg', 'fehlt.jpg'], ['a.jpg', '../b.jpg'], ['a.jpg', 'fake.jpg'], ['a.jpg', 'big.jpg'], 'a.jpg']) assert.equal(show(bad).status, 1);
   assert.match(show(['a.jpg', 'b.jpg'], { options: ['1', '2', '3'] }).stderr, /one option per variant/);
@@ -467,6 +470,13 @@ test('a closer look brings back one screenshot per option', t => {
   p.run(['update', '-'], [{ id: '#7', options: ['Neu', 'Anders'] }]);
   p.run(['build']);
   assert.equal(p.page().items[6].variants, undefined); // old pictures never stand next to new options
+});
+
+test('the page offers a closer look in every state that is not finished', () => {
+  const html = fs.readFileSync(new URL('../template.html', import.meta.url), 'utf8');
+  const actionsFor = new Function(`${html.match(/^const actionsFor = .*$/m)[0]} return actionsFor;`)();
+  for (const status of ['new', 'look', 'discuss', 'now', 'next', 'later', 'rejected']) assert.ok(actionsFor({ status }).includes('look'), status);
+  assert.deepEqual(actionsFor({ status: 'testable' }), ['done', 'rework']);
 });
 
 test('comparison branches are named for deletion as soon as nobody needs them', t => {
