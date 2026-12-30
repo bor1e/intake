@@ -280,13 +280,14 @@ export function fromIssue(issue, repos) {
   const comments = shown(all, knownUntil);
   if (comments.length) base.comments = comments;
   const pictures = [raw, ...all.map(c => c.body)].flatMap(text => [...text.matchAll(/!\[Intake: (?:[^\]\n]*, )?([\w-]+\.jpg)\]/g)].map(m => m[1]));
-  const shots = all.filter(c => !c.via && c.body.startsWith('**Screenshots**')).flatMap(c => [...c.body.matchAll(/!\[Intake: ([^\]\n]*), ([\w-]+\.jpg)\]/g)].map(([, text, file]) => ({ text: text.replace(/\\\|/g, '|'), file })));
+  const shots = all.filter(c => !c.via && /^(?:\*\*Screenshots\*\*|\*\*Entscheidung: )/.test(c.body)).flatMap(c => [...c.body.matchAll(/!\[Intake: ([^\]\n]*), ([\w-]+\.jpg)\]/g)].map(([, text, file]) => ({ text: text.replace(/\\\|/g, '|'), file })));
+  const noteShots = (decision?.body.match(/!\[Intake: [^\]\n]*, ([\w-]+\.jpg)\]/g) ?? []).map(m => m.match(/, ([\w-]+\.jpg)\]/)[1]);
   // Somebody who reports with a finished SVG has put it into the text: it needs no copy by intake.
   const ownSvg = /(?:!\[(?!Intake: )[^\]\n]*\]\(|<img\b[^>]*\bsrc=")[^)"\s]+\.svg\b/.test(raw);
   const compared = all.some(c => c.viewerDidAuthor && c.body.startsWith('**Varianten zur Auswahl**'));
   // After "Nachbessern" only what came later counts.
   const merged = (issue.merged ?? []).filter(m => !decision?.body.startsWith('**Entscheidung: Nachbessern**') || m.date > lastDecision);
-  const meta = { claims, merged, labels, closed, image, ownSvg, pictures, shots, compared, readable: raw.match(READABLE)?.at(-1).trim() ?? '', decidedAt: knownUntil, newest: all.map(c => c.createdAt).sort().at(-1), waiting, unanswered: people(unanswered), postImage: all.some(c => c.body.includes('![Intake: nach der Umsetzung]')), item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
+  const meta = { claims, merged, labels, closed, image, ownSvg, pictures, shots, noteShots, compared, readable: raw.match(READABLE)?.at(-1).trim() ?? '', decidedAt: knownUntil, newest: all.map(c => c.createdAt).sort().at(-1), waiting, unanswered: people(unanswered), postImage: all.some(c => c.body.includes('![Intake: nach der Umsetzung]')), item: base, problem: closed && label ? `was closed on GitHub, but is still "${label}": nobody clicked Passt` : '' };
   const block = [...body.matchAll(FENCE)].at(-1);
   if (!block) return meta;
   let fields;
@@ -429,7 +430,7 @@ function prepareWrite({ repo, repos, demo }) {
 const NEW_IMAGE = '![Intake: vorher und Vorschlag](./picture.png)';
 
 // Order matters: if a step fails, the issue keeps its label and shows up as CHECK instead of looking undecided.
-function write({ repo, repos }, entry, it, { comment, picture, post } = {}) {
+function write({ repo, repos }, entry, it, { comment, picture, post, shots } = {}) {
   const nr = it.id.slice(1);
   const wanted = wantedLabels(it);
   const managed = [...Object.values(TYPE_LABEL), ...Object.keys(repos), ...OPEN_LABELS, URGENT];
@@ -439,7 +440,7 @@ function write({ repo, repos }, entry, it, { comment, picture, post } = {}) {
     ...wanted.filter(l => !entry.labels.includes(l)).flatMap(l => ['--add-label', l]),
     ...entry.labels.filter(l => managed.includes(l) && !wanted.includes(l)).flatMap(l => ['--remove-label', l])], toBody(it, picture ? NEW_IMAGE : entry.image), picture);
   if (!close && entry.closed) gh(['issue', 'reopen', nr, '-R', repo]);
-  if (comment) ghText(['issue', 'comment', nr, '-R', repo], post ? `${comment}\n\n![Intake: nach der Umsetzung](./picture.png)` : comment, post);
+  if (comment) ghText(['issue', 'comment', nr, '-R', repo], post ? `${comment}\n\n![Intake: nach der Umsetzung](./picture.png)` : comment, post || (shots?.length ? Object.fromEntries(shots.map((s, i) => [`shot-${i + 1}.jpg`, s.data])) : undefined));
   // Whoever handed something in, asked a question or got a new decision no longer works on it.
   const old = entry.invalid ?? entry.item;
   if (it.status !== old.status || it.result !== old.result || it.blocked) giveBack(repo, entry);
@@ -653,6 +654,7 @@ function update(dir, input) {
     errs.push(...validateInput(it, data.repos), ...pictureErrors(dir, picture, id), ...(pub === undefined ? [] : publicErrors(dir, data, it, pub)));
     const handsIn = change.status === 'testable' || (!!change.result && ['now', 'testable'].includes(it.status));
     if (handsIn && it.desc) it.desc = it.desc.replace(/^Angefangen: .*\n+/gm, ''); // the branch is merged
+    if (handsIn && change.note === undefined) delete it.note; // the submitted note stays in the decision comment on GitHub
     const post = (handsIn || (change.result && isPrepared(it))) && fs.existsSync(postPath(dir, id)) && postPath(dir, id);
     if (post) errs.push(...svgErrors(post));
     if (handsIn && it.result) errs.push(...proofErrors(it), ...(it.status === 'testable' ? releaseErrors : mainErrors)(data.repos, it));
@@ -915,7 +917,12 @@ async function applyOnline(dir) {
   const db = firestore(dir);
   const decided = (await db.list('intake_drafts')).filter(d => d.fields.decision?.stringValue);
   if (!decided.length) return console.log('No decisions on the online copy');
-  const decisions = Object.fromEntries(decided.map(d => [`#${d.name.split('/').pop()}`, parse(d.fields.decision.stringValue, d.name)]));
+  const decisions = Object.fromEntries(decided.map(d => {
+    const dec = parse(d.fields.decision.stringValue, d.name);
+    const draft = d.fields.draft?.stringValue ? parse(d.fields.draft.stringValue, d.name) : null;
+    if (draft?.images?.length && !dec.images) dec.images = draft.images;
+    return [`#${d.name.split('/').pop()}`, dec];
+  }));
   apply(dir, JSON.stringify({ project: settings(dir).project, decisions }));
   // What was changed on the phone in the meantime stays there.
   const now = new Map((await db.list('intake_drafts')).map(d => [d.name, d.updateTime]));
@@ -924,9 +931,31 @@ async function applyOnline(dir) {
   await publish(dir);
 }
 
-function decisionComment(from, it) {
+const DATA_JPG = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/;
+function noteImages(dir, entry, raw) {
+  if (raw === undefined) return { shots: [] };
+  if (!Array.isArray(raw) || !raw.length || raw.length > 3) return { err: '"images" must hold 1–3 JPEG images' };
+  const folder = path.join(dir, 'svg'), have = new Set([...entry.pictures, ...(fs.existsSync(folder) ? fs.readdirSync(folder) : [])]);
+  const shots = [];
+  let n = 1;
+  for (const s of raw) {
+    const m = typeof s === 'string' && s.match(DATA_JPG);
+    if (!m) return { err: '"images" entries must be JPEG data URLs' };
+    const data = Buffer.from(m[1], 'base64');
+    if (!isJpg(data)) return { err: 'an attached image is not a valid JPEG' };
+    if (data.length > 400_000) return { err: 'an attached image is larger than 400 kB' };
+    let name;
+    do name = `notiz-${entry.item.id.slice(1)}-${n++}.jpg`; while (have.has(name));
+    have.add(name);
+    shots.push({ name, data });
+  }
+  return { shots };
+}
+
+function decisionComment(from, it, shots = []) {
   const name = { now: from === 'testable' || from === 'done' ? 'Nachbessern' : 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', new: 'Überarbeiten', done: 'Passt', discuss: 'Zur Diskussion', look: 'Genauer ansehen' }[it.status];
-  return [`**Entscheidung: ${name}**`, isUrgent(it) && 'Eilig', it.choice && `Option: ${it.choice}`, it.note && `Notiz: ${it.note}`].filter(Boolean).join('\n\n');
+  const pics = shots.map(({ name: file }, i) => `![Intake: Notiz (${name}), ${file}](./shot-${i + 1}.jpg)`).join('\n');
+  return [`**Entscheidung: ${name}**`, isUrgent(it) && 'Eilig', it.choice && `Option: ${it.choice}`, it.note && `Notiz: ${it.note}`, pics].filter(Boolean).join('\n\n');
 }
 
 // People who took part learn the outcome. The note stays private.
@@ -954,6 +983,7 @@ function apply(dir, input) {
     // The user can call a request urgent without deciding it. It stays where it is, or opens again.
     const flagOnly = d.status === undefined && typeof d.urgent === 'boolean';
     const status = !flagOnly ? d.status : d.urgent && it && !canBeUrgent(it.status) ? 'new' : it?.status;
+    const imgs = it && !entry.unreadable && !entry.invalid ? noteImages(dir, entry, d.images) : { shots: [] };
     const stale = !it ? 'unknown issue'
       : entry.unreadable || entry.invalid ? entry.problem
       : it.status !== d.from ? `is "${it.status}" by now, was "${d.from}" on the page`
@@ -961,20 +991,30 @@ function apply(dir, input) {
       : !flagOnly && !readOnly && isBlocked(it) && d.blocked !== it.blocked.waitsFor ? `it waits for ${it.blocked.waitsFor}, and the decision does not say so: show the user the question. If they have answered it, add "blocked": "${it.blocked.waitsFor}"`
       : d.seen < (it.comments ?? []).filter(c => !c.mine).length ? 'somebody commented after the page was built: show the user the comment and ask again'
       : !flagOnly && !readOnly && !allowed.includes(d.status) ? `"${d.status}" is not a decision`
-      : '';
+      : (flagOnly || readOnly) && d.images !== undefined ? 'an image belongs to a decision'
+      : imgs.err ?? '';
     if (stale) { console.error(`SKIPPED ${id}: ${stale} · decision was ${JSON.stringify(d)}`); process.exitCode = 2; continue; }
-    if (readOnly && !flagOnly) { planned.push([entry, { ...it, read: entry.newest, ...known(it) }, '', d.from, true]); continue; }
+    if (readOnly && !flagOnly) { planned.push([entry, { ...it, read: entry.newest, ...known(it) }, '', d.from, true, []]); continue; }
     const next = { ...it, ...(readOnly && { read: entry.newest, ...known(it) }), status, choice: (!['discuss', 'look'].includes(status) && d.choice) || undefined, note: d.note || undefined, urgent: ((d.urgent ?? it.urgent) && status !== 'done' && canBeUrgent(status)) || undefined, blocked: flagOnly ? it.blocked : undefined };
-    if (flagOnly) { planned.push([entry, next, isUrgent(next) === isUrgent(it) ? '' : urgentComment(isUrgent(next)), d.from, flagOnly]); continue; }
+    if (flagOnly) { planned.push([entry, next, isUrgent(next) === isUrgent(it) ? '' : urgentComment(isUrgent(next)), d.from, flagOnly, []]); continue; }
     Object.assign(next, known(next)); // decided with these in view
     const wanted = isPrepared(it) && status === 'now';
     if (isPrepared(it) && !wanted) console.log(`PREPARED FIX ${id} is not wanted like this (${status}): ${status === 'new' ? 'rework' : 'close'} its draft pull request. It was:\n${it.result.replace(/^/gm, '> ')}\n`);
     if (d.status !== 'done' && !wanted) delete next.result; // a rework needs a new check, not the old one
     if (next.note && ['next', 'later', 'rejected'].includes(status)) console.log(`NOTE ${id} (${status}): ${next.note.replace(/\s+/g, ' ')}`); // the brief shows these only by title, if at all
-    planned.push([entry, next, decisionComment(d.from, next), d.from]);
+    planned.push([entry, next, decisionComment(d.from, next, imgs.shots), d.from, false, imgs.shots]);
   }
   if (planned.length) prepareWrite(data);
-  for (const [entry, next, comment, from, flagOnly] of planned) { write(data, entry, next, { comment }); if (next.discussion) answerPublic(from, next, entry.publicPeople); if (!flagOnly && (entry.compared || from === 'look') && !['new', 'look', 'discuss'].includes(next.status)) console.log(`${cleanUp(next.id)}${['now', 'next'].includes(next.status) ? ', except the one you continue' : ''}\n`); Object.assign(entry, { item: next, ...(!flagOnly && { waiting: entry.unanswered }) }); }
+  for (const [entry, next, comment, from, flagOnly, shots] of planned) {
+    write(data, entry, next, { comment, shots });
+    if (shots.length) {
+      fs.mkdirSync(path.join(dir, 'svg'), { recursive: true });
+      for (const s of shots) fs.writeFileSync(path.join(dir, 'svg', s.name), s.data);
+    }
+    if (next.discussion) answerPublic(from, next, entry.publicPeople);
+    if (!flagOnly && (entry.compared || from === 'look') && !['new', 'look', 'discuss'].includes(next.status)) console.log(`${cleanUp(next.id)}${['now', 'next'].includes(next.status) ? ', except the one you continue' : ''}\n`);
+    Object.assign(entry, { item: next, ...(!flagOnly && { waiting: entry.unanswered, noteShots: shots.map(s => s.name), pictures: [...entry.pictures, ...shots.map(s => s.name)] }) });
+  }
   brief(dir, { ...data, items: data.entries.map(e => e.item) });
 }
 
@@ -994,13 +1034,14 @@ function brief(dir, { project, repos, items, entries, discuss, check: scripts } 
       : isUrgent(it) && it.status === 'new' ? it.options && (it.note ? 'Not decided: prepare what the note says' : it.proposal === undefined ? 'Not decided, no recommendation: ask the user which option to prepare' : `Not decided: prepare the recommended option "${it.options[it.proposal]}"`)
       : it.options && (it.note ? 'Decided: none of the options, see note' : 'Decided: STILL OPEN — ask before implementing'),
     it.note && `Note: ${it.note}`,
+    ...(entries.find(e => e.item === it)?.noteShots ?? []).filter(f => fs.existsSync(path.join(dir, 'svg', f))).map(f => `Note picture: ${path.join(dir, 'svg', f)}`),
     it.status === 'now' && it.result && `${isVerified(it) ? 'Verified' : 'Prepared'} already:\n${quote(it.result)}`,
     ...(it.comments ?? []).map(c => `${c.isNew ? 'NEW comment' : 'Comment'} by ${c.by}, ${c.date}:\n${quote(c.text)}`),
     fs.existsSync(svgPath(dir, it.id)) && `Picture: ${svgPath(dir, it.id)}`,
     ''
   ].filter(l => l !== undefined && l !== false);
 
-  const refine = by('new').filter(i => i.note);
+  const refine = by('new').filter(i => i.note || entries.find(e => e.item === i)?.noteShots?.length);
   const waiting = by('now').filter(isVerified);
   const unproven = entries.filter(e => isUnproven(e, repos)), built = e => `Built already in ${where(e.merged)}: look whether it is finished, then prove it and hand it in instead of building it again`;
   const proveFirst = unproven.filter(e => by('now').includes(e.item));

@@ -55,7 +55,15 @@ legend{font-weight:600;padding:0;margin-bottom:6px}
 .opt{display:flex;gap:10px;align-items:baseline;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px;cursor:pointer}
 .opt:has(:checked){border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
 .opt em{font-style:normal;color:var(--ok);font-size:13px;font-weight:600}
-textarea{display:block;width:100%;min-height:64px;resize:vertical;margin:4px 0 12px}
+textarea{display:block;width:100%;min-height:64px;resize:vertical;margin:4px 0 8px}
+.note-tools{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.attach{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 12px;font-size:13px;font-weight:550;cursor:pointer}
+.attach:hover{border-color:var(--ink)}
+.draft-pics{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.draft-pic{position:relative;display:inline-block}
+.draft-pic .pic{margin:0;width:88px;height:88px;object-fit:cover;border:1px solid var(--line)}
+.rm-pic{position:absolute;top:-6px;right:-6px;width:24px;height:24px;padding:0;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;line-height:22px;text-align:center}
+.prev-note{margin:12px 0 10px}
 .need{border-color:var(--bad)!important}
 .acts,.ack{display:flex;flex-wrap:wrap;gap:8px}
 .ack{align-items:center;margin:8px 0 14px}
@@ -96,6 +104,8 @@ dialog textarea{min-height:240px;font:13px/1.45 ui-monospace,monospace}
   summary{scroll-margin-top:8px;padding:12px}
   .body{padding:2px 12px 12px}
   .opt{padding:12px}
+  .attach{min-height:44px;font-size:14px}
+  .rm-pic{width:28px;height:28px;line-height:26px}
   .acts{position:sticky;bottom:var(--safe);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 -12px;padding:8px 12px;background:var(--card);border-top:1px solid var(--line)}
   .acts button{padding:0 2px;min-height:44px;font-size:12px;line-height:1.2}
   .acts button:last-child:nth-child(4n+3),.acts:has(:nth-child(2):last-child) button{grid-column:span 2}
@@ -125,7 +135,8 @@ const t = {
   groups: { doing: 'In Bearbeitung', unproven: 'Gebaut, Prüfung fehlt', release: 'Wartet auf Release', now: 'Jetzt', next: 'Als Nächstes' },
   status: { new: 'Offen', look: 'Varianten folgen', discuss: 'In Diskussion', now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Abgelehnt', testable: 'Zu testen', done: 'Behoben' },
   act: { now: 'Jetzt', next: 'Als Nächstes', later: 'Später', rejected: 'Ablehnen', look: 'Genauer ansehen', discuss: 'Zur Diskussion', refine: 'Überarbeiten', done: 'Passt', rework: 'Nachbessern', read: 'Gelesen' },
-  readHint: 'Nichts zu tun, Status bleibt.', readNote: 'Eine Notiz gehört zu einer Entscheidung. Bitte einen der Knöpfe unten wählen.',
+  readHint: 'Nichts zu tun, Status bleibt.', readNote: 'Notiz oder Bild gehört zu einer Entscheidung. Bitte einen der Knöpfe unten wählen.',
+  prevNote: 'Notiz aus der Entscheidung', attach: 'Bild anhängen', rmPic: 'Bild entfernen', tooManyPics: 'Höchstens 3 Bilder pro Notiz.', badPic: 'Konnte das Bild nicht lesen.', bigPic: 'Ein Bild ist zu groß.',
   ordered: 'Genauer ansehen ist bestellt: Ein Agent baut 2–3 Varianten, danach wählst du hier. „Jetzt“, „Als Nächstes“ und „Später“ bestellen das ab.', orderedNote: 'Die Varianten sind schon bestellt. Schreib eine Notiz, wenn sich etwas ändern soll.',
   urgent: 'Eilig', notUrgent: 'Nicht mehr eilig', prepared: 'Lösung vorbereitet, noch nicht übernommen', verified: 'Gebaut, wartet auf Release', waits: 'Wartet auf Release', testIn: 'Testen in:', noVersion: 'Version fehlt', onGithub: 'Bild auf GitHub ansehen',
   question: 'Frage an dich', questions: n => n === 1 ? '1 Frage an dich' : `${n} Fragen an dich`, waitsFor: w => `Wartet auf: ${w}`, blocked: d => `blockiert seit ${d}`, taken: (by, d) => `„${by}“ seit ${d}`, started: 'angefangen',
@@ -185,19 +196,21 @@ function restore() {
 // Chromium can report an empty store on file:// pages that read it before or during "load".
 addEventListener('load', () => setTimeout(restore, 100));
 const persist = () => { if (!online) try { localStorage.setItem(KEY, JSON.stringify(drafts)); } catch { /* same */ } };
-const view = it => drafts[it.id] || { choice: it.choice ?? it.options?.[it.proposal] ?? '', note: it.note || '', urgent: isUrgent(it) };
-const edit = (id, change) => { drafts[id] = { base: fingerprint(byId[id]), ...view(byId[id]), ...change }; persist(); online?.save(id, drafts[id], decision(id)); };
+const view = it => drafts[it.id] || { choice: it.choice ?? it.options?.[it.proposal] ?? '', note: '', urgent: isUrgent(it) };
+const edit = (id, change) => { drafts[id] = { base: fingerprint(byId[id]), ...view(byId[id]), ...change }; persist(); online?.save(id, drafts[id], decision(id, false)); };
 const decided = () => Object.entries(drafts).filter(([id]) => touched(byId[id]));
 
 const seen = it => (it.comments ?? []).filter(c => !c.mine).length;
 // An untouched recommendation only counts as a choice once the item is actually planned.
-function decision(id) {
+function decision(id, keepImages = true) {
   const it = byId[id], d = drafts[id];
   if (!d || !touched(it)) return null;
   if (d.act === 'read' && !flagged(it)) return { from: it.status, read: true, seen: seen(it) };
   const open = !d.act || d.act === 'read' ? d.choice === it.options?.[it.proposal] && !it.choice : ['look', 'discuss'].includes(d.act) || (['later', 'rejected', 'refine'].includes(d.act) && d.choice === it.options?.[it.proposal]);
-  return { from: it.status, status: RESULT[d.act], read: d.act === 'read' || undefined, urgent: !!d.urgent, choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined, seen: seen(it), blocked: isBlocked(it) ? it.blocked.waitsFor : undefined };
+  return { from: it.status, status: RESULT[d.act], read: d.act === 'read' || undefined, urgent: !!d.urgent, choice: open ? undefined : d.choice || undefined, note: d.note.trim() || undefined, ...(keepImages && d.images?.length && { images: d.images }), seen: seen(it), blocked: isBlocked(it) ? it.blocked.waitsFor : undefined };
 }
+const DATA_JPG = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+const notePics = d => (d.images ?? []).filter(s => DATA_JPG.test(s));
 
 // Opening a request in discussion marks its comments as read, on this device.
 const READ = KEY + ':read';
@@ -264,7 +277,10 @@ function card(it) {
       ${it.options ? `<fieldset><legend dir="auto">${esc(it.question)}</legend>
         <div class="${it.variants ? 'shots' : ''}">${it.options.map((o, i) => it.variants ? `<div>${shot(i)}${radio(o, `${i + 1}. ${o}`, i === it.proposal)}</div>` : radio(o, o, i === it.proposal)).join('')}</div>${radio('', t.other)}
         ${it.reason ? `<div class="dim" dir="auto">${t.rec}: ${esc(it.reason)}</div>` : ''}</fieldset>` : ''}
+      ${it.note ? `<div class="comment prev-note" dir="auto"><b>${t.prevNote}</b>${esc(it.note)}</div>` : ''}
       <label>${t.note}<textarea dir="auto">${esc(d.note)}</textarea></label>
+      <div class="note-tools"><label class="attach">${t.attach}<input type="file" accept="image/*" multiple hidden></label></div>
+      ${notePics(d).length ? `<div class="draft-pics">${notePics(d).map((src, i) => `<div class="draft-pic"><img class="pic" src="${src}" alt="${t.note} ${i + 1}"><button type="button" class="rm-pic" data-rm-pic="${i}" aria-label="${t.rmPic}">×</button></div>`).join('')}</div>` : ''}
       ${it.status === 'look' ? `<p class="ordered">${t.ordered}</p>` : ''}
       <div class="acts">${actionsFor(it).map(a => `<button data-act="${a}" aria-pressed="${d.act === a}"${a === it.status ? ' aria-current="true"' : ''}>${t.act[a]}</button>`).join('')}${['testable', 'done'].includes(it.status) ? '' : `<button class="fast" data-urgent aria-pressed="${!!d.urgent}">${t.urgent}</button>`}</div>
       <p class="hint" role="alert"></p>
@@ -293,12 +309,12 @@ if (online) online.onstate = showCount;
 function openFirst() { openId = visible().find(i => !touched(i))?.id ?? null; }
 
 function decide(it, act, cardEl) {
-  const d = view(it);
+  const d = view(it), hasNote = !!d.note.trim() || !!notePics(d).length;
   const problem = d.act === act ? '' // second click takes the decision back
-    : act === 'read' ? (d.note.trim() !== (it.note ?? '') ? t.readNote : '')
-    : ['refine', 'rework'].includes(act) && (!d.note.trim() || d.note === it.note) ? t.needNote
-    : act === 'look' && it.status === 'look' && (!d.note.trim() || d.note === it.note) ? t.orderedNote
-    : ['now', 'next'].includes(act) && it.options && !d.choice && !d.note.trim() ? t.needHow : '';
+    : act === 'read' ? (hasNote ? t.readNote : '')
+    : ['refine', 'rework'].includes(act) && !hasNote ? t.needNote
+    : act === 'look' && it.status === 'look' && !hasNote ? t.orderedNote
+    : ['now', 'next'].includes(act) && it.options && !d.choice && !hasNote ? t.needHow : '';
   cardEl.querySelector('.hint').textContent = problem;
   cardEl.querySelector('textarea').classList.toggle('need', !!problem);
   if (problem) return cardEl.querySelector('textarea').focus();
@@ -317,7 +333,43 @@ function decide(it, act, cardEl) {
 $('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openFirst(); render(); } };
 $('q').oninput = $('plat').onchange = render;
 $('list').addEventListener('toggle', e => { if (e.target.open) { openId = e.target.dataset.id; markRead(byId[openId]); if (e.target.getBoundingClientRect().top < 0) e.target.scrollIntoView(); } else if (openId === e.target.dataset.id) openId = null; }, true);
+async function shrinkImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => { const el = new Image(); el.onload = () => ok(el); el.onerror = bad; el.src = url; });
+    for (const [maxW, q] of [[800, 0.65], [800, 0.5], [800, 0.35], [600, 0.35]]) {
+      const scale = Math.min(1, maxW / img.naturalWidth);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const data = canvas.toDataURL('image/jpeg', q);
+      if (data.length <= 180_000 && DATA_JPG.test(data)) return data;
+    }
+    throw new Error(t.bigPic);
+  } catch (e) { throw new Error(e?.message === t.bigPic ? t.bigPic : t.badPic); }
+  finally { URL.revokeObjectURL(url); }
+}
+
+async function addImages(cardEl, files) {
+  const id = cardEl.dataset.id, it = byId[id], hint = cardEl.querySelector('.hint');
+  const list = [...files].filter(f => f.type.startsWith('image/'));
+  if (!list.length) return;
+  const images = [...notePics(view(it))];
+  if (images.length + list.length > 3) { hint.textContent = t.tooManyPics; return; }
+  hint.textContent = '';
+  try {
+    for (const f of list) images.push(await shrinkImage(f));
+    edit(id, { images, ...(view(it).act === 'read' && { act: undefined }) });
+    openId = id;
+    render();
+  } catch (e) { cardEl.querySelector('.hint').textContent = e.message || t.badPic; }
+}
+
 $('list').addEventListener('input', e => {
+  if (e.target.type === 'file') return;
   const id = e.target.closest('[data-id]').dataset.id;
   const change = e.target.type === 'radio' ? { choice: e.target.value } : { note: e.target.value };
   if (view(byId[id]).act !== 'read') return edit(id, change);
@@ -331,7 +383,25 @@ $('list').addEventListener('input', e => {
   $('bar').hidden = !decided().length;
   showCount();
 });
+$('list').addEventListener('change', e => {
+  if (e.target.type !== 'file') return;
+  addImages(e.target.closest('[data-id]'), e.target.files);
+  e.target.value = '';
+});
+$('list').addEventListener('paste', e => {
+  if (!e.target.matches('textarea')) return;
+  const files = [...(e.clipboardData?.items ?? [])].filter(i => i.kind === 'file' && i.type.startsWith('image/')).map(i => i.getAsFile()).filter(Boolean);
+  if (files.length) { e.preventDefault(); addImages(e.target.closest('[data-id]'), files); }
+});
 $('list').addEventListener('click', e => {
+  const rm = e.target.closest('[data-rm-pic]');
+  if (rm) {
+    const id = rm.closest('[data-id]').dataset.id, images = [...notePics(view(byId[id]))];
+    images.splice(Number(rm.dataset.rmPic), 1);
+    edit(id, { images: images.length ? images : undefined });
+    openId = id;
+    return render();
+  }
   if (e.target.matches('.pic')) { $('zoom').firstChild.src = e.target.src; $('zoom').className = e.target.naturalHeight > e.target.naturalWidth ? 'tall' : ''; $('zoom').showModal(); }
   const b = e.target.closest('[data-act]'), el = b?.closest('[data-id]');
   if (b) decide(byId[el.dataset.id], b.dataset.act, el);

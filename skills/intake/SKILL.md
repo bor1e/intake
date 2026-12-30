@@ -145,7 +145,7 @@ For each new request, first read the general rules (`FS-00.x`), then the code. T
 
   Up to four JPGs at a time, each under 400 kB. `build` names the ones in `svg/` that are in no issue; delete only those you made yourself and do not need.
 - Look at every screenshot before that, also at the background. Crop or cover names, addresses and notifications: what is uploaded is hard to remove.
-- If the issue has a `note`, the user sent it back. Do what the note asks, then set `note` to `null`.
+- If the issue has a `note`, the user sent it back. Do what the note asks, then set `note` to `null` (handing in a `result` or `testable` clears `note` automatically; the submitted note stays in the decision comment on GitHub, and the page keeps the `Notiz` input empty for the next decision). Images attached to a note appear as `Note picture:` in `intake brief` and in the decision comment.
 
 ### The picture
 

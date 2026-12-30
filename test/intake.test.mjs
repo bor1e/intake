@@ -1120,3 +1120,93 @@ test('what is built but not handed in shows, also without a pull request and whi
   assert.deepEqual(checks(), []);
   assert.equal(unproven(7), undefined);
 });
+
+test('handing in clears the note automatically, and notes accept validated JPEG images', t => {
+  const p = project(t);
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+  const dataUrl = `data:image/jpeg;base64,${jpg.toString('base64')}`;
+
+  // Handing in clears "note" automatically (no need to pass note: null), while the decision comment keeps it on GitHub.
+  assert.equal(p.run(['apply', '-'], paste({ '#7': { from: 'new', status: 'now', choice: item(7).options[0], note: 'Auch iPad' } })).status, 0);
+  assert.equal(p.item(7).note, 'Auch iPad');
+  assert.equal(p.run(['update', '-'], [{ id: '#7', result: proof({ 'Testen in': undefined }) }]).status, 0);
+  assert.equal(p.item(7).note, undefined);
+  assert.match(p.issue(7).comments.find(c => c.body.startsWith('**Entscheidung: Jetzt**')).body, /Notiz: Auch iPad/);
+
+  // Urgent prepared fix on "new" keeps its note until decided.
+  assert.equal(p.run(['update', '-'], [{ id: '#5', urgent: true, note: 'Bitte prüfen', result: 'Vorbereitet: Entwurf.' }]).status, 0);
+  assert.equal(p.item(5).note, 'Bitte prüfen');
+
+  // Invalid images are skipped without writing to GitHub.
+  assert.match(p.run(['apply', '-'], paste({ '#6': { from: 'new', status: 'new', images: ['data:image/png;base64,iVBORw=='] } })).stderr, /SKIPPED #6: "images" entries must be JPEG/);
+  assert.match(p.run(['apply', '-'], paste({ '#6': { from: 'new', status: 'new', images: [`data:image/jpeg;base64,${Buffer.from('nope').toString('base64')}`] } })).stderr, /SKIPPED #6: .*not a valid JPEG/);
+  assert.match(p.run(['apply', '-'], paste({ '#6': { from: 'new', status: 'new', images: [dataUrl, dataUrl, dataUrl, dataUrl] } })).stderr, /SKIPPED #6: "images" must hold 1–3/);
+  assert.match(p.run(['apply', '-'], paste({ '#6': { from: 'new', read: true, images: [dataUrl] } })).stderr, /SKIPPED #6: an image belongs to a decision/);
+
+  // Image-only "Überarbeiten" decision shows up in Refine, attaches to the GitHub comment, saves locally, and shows in build().
+  const r = p.run(['apply', '-'], paste({ '#6': { from: 'new', status: 'new', images: [dataUrl] } }));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(p.issue(6).comments.at(-1).body, /\*\*Entscheidung: Überarbeiten\*\*[\s\S]*!\[Intake: Notiz \(Überarbeiten\), notiz-6-1\.jpg\]\(https:\/\/github\.com\/user-attachments\/assets\//);
+  assert.ok(fs.existsSync(path.join(p.dir, 'svg/notiz-6-1.jpg')));
+  assert.match(r.stdout, /## Refine \(1\)[\s\S]*### #6[\s\S]*Note picture: [^\n]*notiz-6-1\.jpg/);
+  assert.equal(p.run(['build']).status, 0);
+  const built6 = p.page().items.find(i => i.id === '#6');
+  assert.equal(built6.pictures.length, 1);
+  assert.equal(built6.pictures[0].text, 'Notiz (Überarbeiten)');
+  assert.match(built6.pictures[0].src, /^data:image\/jpeg;base64,/);
+
+  // Template keeps the Notiz textarea empty after apply and shows any existing note read-only.
+  const html = fs.readFileSync(path.join(root, 'template.html'), 'utf8');
+  assert.match(html, /const view = it => drafts\[it\.id\] \|\| \{ choice: [^\n]*, note: '', urgent: isUrgent\(it\) \};/);
+  assert.match(html, /class="comment prev-note"/);
+  assert.match(html, /online\?\.save\(id, drafts\[id\], decision\(id, false\)\)/);
+});
+
+test('online apply reads note images from the draft when omitted from decision', async t => {
+  const p = project(t, { settings: { ...config(), online: 'demo-intake' } });
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+  const dataUrl = `data:image/jpeg;base64,${jpg.toString('base64')}`;
+  const docs = new Map();
+  const rootPath = '/v1/projects/demo-intake/databases/(default)/documents/projects/siddur';
+  const name = doc => `projects/demo-intake/databases/(default)/documents/projects/siddur/${doc}`;
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      const url = req.url.split('?')[0];
+      res.setHeader('content-type', 'application/json');
+      if (req.method === 'GET') {
+        const col = url.slice(rootPath.length + 1);
+        return res.end(JSON.stringify({ documents: [...docs.values()].filter(d => d.name.includes(`/${col}/`)) }));
+      }
+      const { writes } = JSON.parse(body);
+      for (const w of writes) {
+        if (w.update) docs.set(w.update.name, { ...w.update, updateTime: '2026-12-30T10:00:00Z' });
+        if (w.delete) docs.delete(w.delete);
+      }
+      res.end('{}');
+    });
+  });
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+  t.after(() => server.close());
+  docs.set(name('intake_drafts/7'), {
+    name: name('intake_drafts/7'),
+    updateTime: '2026-12-30T09:59:00Z',
+    fields: {
+      draft: { stringValue: JSON.stringify({ note: 'Mit Bild', images: [dataUrl] }) },
+      decision: { stringValue: JSON.stringify({ from: 'new', status: 'now', choice: item(7).options[0], note: 'Mit Bild', seen: (item(7).comments ?? []).filter(c => !c.mine).length }) }
+    }
+  });
+  const res = await new Promise(ok => {
+    let out = '', err = '';
+    const child = spawn(process.execPath, [path.join(root, 'intake.mjs'), 'apply', 'online', p.dir], {
+      env: { ...process.env, FIRESTORE_EMULATOR_HOST: `127.0.0.1:${server.address().port}`, FAKE_GH: path.join(p.dir, 'db.json'), PATH: `${p.dir}/bin${path.delimiter}${process.env.PATH}` }
+    });
+    child.stdout.on('data', c => out += c);
+    child.stderr.on('data', c => err += c);
+    child.on('close', status => ok({ status, out, err }));
+  });
+  assert.equal(res.status, 0, res.err);
+  assert.match(p.issue(7).comments.at(-1).body, /Notiz: Mit Bild[\s\S]*notiz-7-1\.jpg/);
+  assert.ok(fs.existsSync(path.join(p.dir, 'svg/notiz-7-1.jpg')));
+});
