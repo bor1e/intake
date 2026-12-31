@@ -56,6 +56,7 @@ Read the source the user names: pasted text, screenshots, the TestFlight feedbac
   - Only information or agreement: change nothing. The user sees it on the page and can click **Gelesen**: that clears the mark, keeps the status, and needs no reply.
   - A new proposal, or facts that change the question: update `desc`, `question`, `options`, `proposal` and `picture` with `intake update`, and name the commenter in `desc`. If work is already under way or a pull request exists, say how it relates to the comment.
   - A problem reported on a closed issue: treat it as new feedback, as described above for a match that is closed.
+  - The reporter tested it, wrote „Passt“ and closed the issue (`CHECK …: was closed on GitHub`): only the user accepts a fix. Tell them who tested what, and ask whether it counts. After their yes, run `intake apply` with `done`, the same `choice` and a note with the tester and the device.
   - A request in discussion (`discuss`): change nothing; the page shows the user a red number.
   - A comment marked `(PR …)` was written on a pull request. If it is only about code, handle it there; it needs no decision.
   Tell the user in one line per issue what is new. Do not answer the commenter before the user has decided; then see step 5.
@@ -122,6 +123,7 @@ For each new request, first read the general rules (`FS-00.x`), then the code. T
   ```
 
   - `Gerät` is the kind of device the reporter used; add others that can break in the same way. `alle` if it does not matter.
+  - Reporters, or their AI, write it in other forms, like a heading with bullets. `intake` cannot read those: put them into these lines and keep what they mean.
   - `Schritte` repeat what the reporter did, on one line. A new function gets the steps of its first use.
   - `Erwartet` can be measured or seen without interpretation: a number, a text, a position. „Sieht gut aus“ is none.
   - After the decision you can add to its lines, never weaken them. If it turns out to be wrong, tell the user; they can send the request back with **Überarbeiten**. If the user decided on a request without one, add it and show it to them before you implement.
@@ -379,6 +381,6 @@ Only when the user asks for one:
 1. Run `intake check` on the pushed `main`, after the last merge. It refuses while something built is not handed in. Then it walks through the apps on this computer and saves a picture of every step. Look at each picture. If something fails, fix it, commit and run it again; it repeats only the app that changed. If the fault was in a request that is handed in already, hand it in again with the new commit: its `result` is out of date.
    - It notes on GitHub which commit passed, and the release of an app starts only for that code. If it prints `CHECK …: GitHub does not know yet`, push and run it again; the walk is not repeated. Never set that note by hand, and do not move the walk into CI or a commit hook.
 2. Release the way the repositories require.
-3. The release ends with the page, not with the tag: about 30 minutes later, when the upload to the stores has passed and the build can be installed, run `intake publish`. If the upload failed, tell the user and do not publish until it is repeated. It makes every request `testable` whose commits are in the latest release, and writes the versions into `Testen in`. For a request that is only `core` it prints a `CHECK` line: hand it in yourself with `"status": "testable"` and name the app versions that carry it. Never ask the user for **Passt** before that.
+3. The release ends with the page, not with the tag: about 30 minutes later, when the upload to the stores has passed and the build can be installed, run `intake publish`. If the upload failed, tell the user and do not publish until it is repeated. It makes every request `testable` whose commits are in the latest release, and writes the versions into `Testen in`. A request that is only `core` waits until the newest release of every app carries the released text; the line `not yet in the newest release of …` needs nothing from you. Never ask the user for **Passt** before that.
 
 Do not start anything under **Blocked**, **Next** or **In discussion**. When nothing is left under **Built, proof missing** and **Implement now**, ask the user once whether to go on with the first one under **Next**, and name first what waits for them; the brief has the numbers. Their yes is the decision **Jetzt** for that request: write it with `intake apply` before you take it.

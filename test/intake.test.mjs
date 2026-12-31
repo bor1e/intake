@@ -408,9 +408,16 @@ test('the online copy holds the page and gives the decisions back', async t => {
   assert.match(p.item(50).result, /gleich breit\nTesten in: iOS 1\.3\.0 \(TestFlight\), Android 1\.2\.0 \(interner Test\)\nVorher: /);
   assert.match(p.issue(50).comments.at(-1).body, /^\*\*Umgesetzt, bitte prüfen\*\*\n\nSo testest du/);
   assert.match(page(), /"testIn":"iOS 1\.3\.0/); // the page that goes online knows it already
-  // The text reaches people inside the apps, and GitHub cannot tell which version carries it.
-  assert.match(moved.out, /CHECK #51: core 2\.0\.0 contains it\. Name the app versions that carry it/);
+  // The text reaches people inside the apps: it waits until every app carries the released text.
+  assert.match(moved.out, /Released in core 2\.0\.0, but not yet in the newest release of ios, android: #51/);
   assert.equal(p.item(51).status, 'now');
+  const lock = (text, contract) => JSON.stringify({ artifacts: { 'siddur_bundle.json': { sha256: text }, 'contracts/a.json': { sha256: contract } } });
+  p.change(d => { d.files = { 'beispiel/siddur-core/data/corpus.lock.json?ref=v2.0.0': lock('neu', '1'), 'beispiel/siddur-ios/corpus.lock.json?ref=v1.3.0': lock('neu', '2'), 'beispiel/siddur-android/corpus.lock.json?ref=v1.2.0': lock('alt', '1') }; });
+  assert.match((await run('publish')).out, /not yet in the newest release of android: #51/);
+  assert.equal(p.item(51).status, 'now');
+  p.change(d => { d.files['beispiel/siddur-android/corpus.lock.json?ref=v1.2.0'] = lock('neu', '1'); });
+  assert.match((await run('publish')).out, /#51 can be tested in iOS 1\.3\.0 \(TestFlight\), Android 1\.2\.0 \(interner Test\), core 2\.0\.0/);
+  assert.equal(p.item(51).status, 'testable');
   assert.doesNotMatch((await run('publish')).out, /#50 can be tested/); // once
 
   draft(7, { from: 'new', status: 'later', note: 'Vom Handy' });

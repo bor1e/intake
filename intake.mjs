@@ -822,18 +822,29 @@ const PART = 900_000; // a Firestore document holds at most 1 MiB
 // A release takes along everything that waits for it, so nobody has to hand the same fix in a second time.
 const INSTALLABLE = 30 * 60_000; // TestFlight and Google Play need a while before a new version can be installed
 const TEST_IN = { ios: v => `iOS ${v} (TestFlight)`, android: v => `Android ${v} (interner Test)` };
+// The text reaches people inside the apps. Each release names the texts it carries by their hash; contracts/ is only for tests.
+function textOf(repo, file, tag) {
+  const { status, stdout } = spawnSync('gh', ['api', `repos/${repo}/contents/${file}?ref=${tag}`, '-H', 'Accept: application/vnd.github.raw'], { encoding: 'utf8' });
+  if (status !== 0) return ''; // no such file: it carries nothing we know of
+  return Object.entries(parse(stdout, `${file} of ${repo}`).artifacts ?? {}).filter(([name]) => !name.startsWith('contracts/')).map(([name, { sha256 }]) => `${name} ${sha256}`).sort().join('\n');
+}
+
 function released(data) {
-  const { repos, entries } = data, waiting = entries.filter(e => !e.problem && isVerified(e.item) && !isBlocked(e.item)), latest = {}, early = [];
-  for (const p of new Set(waiting.flatMap(e => e.item.platforms))) {
+  const { repos, entries } = data, waiting = entries.filter(e => !e.problem && isVerified(e.item) && !isBlocked(e.item)), latest = {}, early = [], behind = [];
+  const onlyText = it => it.platforms.every(p => p === 'core'), apps = waiting.some(e => onlyText(e.item)) ? Object.keys(repos).filter(p => TEST_IN[p]) : [];
+  for (const p of new Set([...waiting.flatMap(e => e.item.platforms), ...apps])) {
     const { status, stdout } = spawnSync('gh', ['api', `repos/${repos[p]}/releases/latest`, '--jq', '{ tag: .tag_name, at: .published_at }'], { encoding: 'utf8' });
     if (status === 0) latest[p] = parse(stdout, `release of ${repos[p]}`); // no release yet is fine
   }
+  const text = latest.core && apps.length && textOf(repos.core, 'data/corpus.lock.json', latest.core.tag);
+  const old = apps.filter(p => !text || !latest[p] || textOf(repos[p], 'corpus.lock.json', latest[p].tag) !== text);
   for (const entry of waiting) {
     const it = entry.item;
     if (!it.platforms.every(p => latest[p] && contains(repos[p], named(it, 'Geht', p, COMMIT), latest[p].tag).ok)) continue;
-    const versions = it.platforms.map(p => (TEST_IN[p] ?? (v => `${p} ${v}`))(latest[p].tag.replace(/^v/, ''))).join(', ');
-    if (it.platforms.every(p => p === 'core')) { console.error(`CHECK ${it.id}: ${versions} contains it. Name the app versions that carry it, and hand it in as testable (SKILL.md, step 5)`); continue; }
-    const ready = Math.max(...it.platforms.map(p => Date.parse(latest[p].at))) + INSTALLABLE;
+    if (onlyText(it) && old.length) { behind.push(it.id); continue; }
+    const platforms = onlyText(it) ? [...apps, 'core'] : it.platforms;
+    const versions = platforms.map(p => (TEST_IN[p] ?? (v => `${p} ${v}`))(latest[p].tag.replace(/^v/, ''))).join(', ');
+    const ready = Math.max(...platforms.map(p => Date.parse(latest[p].at))) + INSTALLABLE;
     if (ready > Date.now()) { early.push({ id: it.id, ready }); continue; }
     const result = it.result.replace(/^Testen in:.*\n/m, '').replace(/^Vorher:/m, () => `Testen in: ${versions}\nVorher:`);
     const done = { ...it, status: 'testable', result };
@@ -841,6 +852,7 @@ function released(data) {
     data.items[entries.indexOf(entry)] = entry.item = done;
     console.log(`${it.id} can be tested in ${versions}`);
   }
+  if (behind.length) console.log(`Released in core ${latest.core.tag.replace(/^v/, '')}, but not yet in the newest release of ${old.join(', ')}: ${behind.join(', ')}`);
   if (early.length) console.log(`Released, but maybe not ready to install yet: ${early.map(e => e.id).join(', ')}. Publish again after ${new Date(Math.max(...early.map(e => e.ready)) + 60_000).toTimeString().slice(0, 5)}`);
 }
 

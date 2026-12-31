@@ -32,6 +32,14 @@ if (group === 'api') {
     console.log(JSON.stringify(db.latest[latest[1]]));
     process.exit(0);
   }
+  // A file as it is in a release: { "owner/name/path?ref=v1.3.0": "<text>" }
+  const content = cmd.match(/^repos\/([^/]+\/[^/]+)\/contents\/(.+)$/);
+  if (content) {
+    const text = db.files?.[`${content[1]}/${content[2]}`];
+    if (text === undefined) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
+    console.log(text);
+    process.exit(0);
+  }
   // Which commits a release or a branch contains: { "owner/name": { "v1.3.0": ["4f1c2ab"], main: ["4f1c2ab"] } }
   const compare = cmd.match(/^repos\/(.+)\/compare\/(\w+)\.\.\.(.+)$/);
   if (compare) {
